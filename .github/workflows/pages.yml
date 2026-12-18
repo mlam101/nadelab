@@ -29,8 +29,9 @@ jobs:
       - run: npm test
 
       # Pull new FACEIT matches when the repo has a FACEIT_API_KEY secret and a FACEIT_NICKNAMES variable
+      # Repo-file mode only. With Supabase configured, ingest.yml does this instead.
       - name: Ingest FACEIT matches
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && vars.SUPABASE_URL == ''
         env:
           FACEIT_API_KEY: ${{ secrets.FACEIT_API_KEY }}
           FACEIT_DOWNLOADS_KEY: ${{ secrets.FACEIT_DOWNLOADS_KEY }}
@@ -40,7 +41,7 @@ jobs:
           for nick in $(echo "$FACEIT_NICKNAMES" | tr ',' ' '); do node src/cli.js faceit "$nick" --limit 20 || true; done
 
       - name: Commit new match data
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && vars.SUPABASE_URL == ''
         run: |
           git add data/matches
           if git diff --cached --quiet; then echo "no new matches"; exit 0; fi
@@ -48,6 +49,9 @@ jobs:
           git push
 
       - run: node scripts/build-static.js
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

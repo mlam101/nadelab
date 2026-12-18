@@ -15,9 +15,16 @@ async function api(pathname, key) {
   return res.json();
 }
 
-async function playerId(nickname, key) {
+async function player(nickname, key) {
   const p = await api(`/players?nickname=${encodeURIComponent(nickname)}&game=cs2`, key);
-  return p.player_id;
+  return { id: p.player_id, steamid: p.games?.cs2?.game_player_id || p.steam_id_64 || null };
+}
+async function playerId(nickname, key) { return (await player(nickname, key)).id; }
+
+/** Accepts a FACEIT match id or a faceit.com match room URL. */
+function parseMatchId(input) {
+  const m = String(input).trim().match(/(\d-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+  return m ? m[1] : null;
 }
 
 async function recentMatches(nickname, { key, limit = 20 } = {}) {
@@ -47,4 +54,4 @@ async function signedDemoUrl(resourceUrl, key) {
   return body.payload?.download_url || body.download_url;
 }
 
-module.exports = { recentMatches, matchDetails, signedDemoUrl };
+module.exports = { recentMatches, matchDetails, signedDemoUrl, player, parseMatchId };

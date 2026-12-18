@@ -2,83 +2,100 @@
 const path = require('path');
 const crypto = require('crypto');
 const { extractDemo } = require('../parse/extract');
-const store = require('../store/store');
 const demofile = require('./demofile');
 const faceit = require('./faceit');
 const history = require('./valve/history');
+const { decodeShareCode } = require('./valve/sharecode');
 
-function ingestBuffer(buf, meta) {
+// Where parsed matches go: the flat-file store by default, Supabase in the worker.
+let target = require('../store/store');
+function useStore(s) { target = s; }
+
+async function ingestBuffer(buf, meta) {
   const res = extractDemo(buf, meta);
   const match = {
-    matchId: meta.matchId,
-    source: meta.source,
-    map: res.map,
-    rounds: res.rounds,
-    parsedAt: new Date().toISOString(),
-    nades: res.nades,
+    matchId: meta.matchId, source: meta.source, map: res.map, rounds: res.rounds,
+    parsedAt: new Date().toISOString(), nades: res.nades,
   };
-  store.saveMatch(match);
-  store.invalidate();
+  await target.saveMatch(match, meta.submittedBy || null);
+  if (target.invalidate) target.invalidate();
   return match;
 }
 
-async function importLocal(target, log = console.log) {
-  const files = demofile.listDemos(target);
-  for (const f of files) {
+async function importLocal(dir, log = console.log) {
+  for (const f of demofile.listDemos(dir)) {
     const buf = demofile.readLocal(f);
     const id = `local-${crypto.createHash('sha1').update(buf.subarray(0, 1 << 20)).digest('hex').slice(0, 16)}`;
-    if (store.hasMatch(id)) { log(`skip ${path.basename(f)} (already imported)`); continue; }
-    const m = ingestBuffer(buf, { matchId: id, source: 'local' });
+    if (await target.hasMatch(id)) { log(`skip ${path.basename(f)} (already imported)`); continue; }
+    const m = await ingestBuffer(buf, { matchId: id, source: 'local' });
     log(`✓ ${path.basename(f)} → ${m.map}, ${m.nades.length} nades over ${m.rounds} rounds`);
   }
 }
 
-async function importFaceit(nickname, { limit = 20, log = console.log } = {}) {
+function faceitKeys() {
   const key = process.env.FACEIT_API_KEY;
-  const dlKey = process.env.FACEIT_DOWNLOADS_KEY || key;
-  if (!key) throw new Error('Set FACEIT_API_KEY in .env');
-  const ids = await faceit.recentMatches(nickname, { key, limit });
-  for (const id of ids) {
-    const matchId = `faceit-${id}`;
-    if (store.hasMatch(matchId)) { log(`skip ${id}`); continue; }
+  if (!key) throw new Error('Set FACEIT_API_KEY');
+  return { key, dlKey: process.env.FACEIT_DOWNLOADS_KEY || key };
+}
+
+/** One FACEIT match by id. Returns the saved match, or null when skipped. */
+async function importFaceitMatch(id, { submittedBy, log = console.log } = {}) {
+  const { key, dlKey } = faceitKeys();
+  const matchId = `faceit-${id}`;
+  if (await target.hasMatch(matchId)) { log(`skip ${id}`); return null; }
+  const d = await faceit.matchDetails(id, key);
+  if (!d.demoUrls.length) throw new Error('FACEIT has no demo for this match (yet)');
+  const signed = await faceit.signedDemoUrl(d.demoUrls[0], dlKey);
+  const buf = demofile.decompress(await demofile.download(signed), d.demoUrls[0]);
+  const m = await ingestBuffer(buf, { matchId, source: 'faceit', submittedBy });
+  log(`✓ FACEIT ${id} → ${m.map}, ${m.nades.length} nades`);
+  return m;
+}
+
+async function importFaceit(nickname, { limit = 20, submittedBy, log = console.log } = {}) {
+  const { key } = faceitKeys();
+  for (const id of await faceit.recentMatches(nickname, { key, limit })) {
+    try { await importFaceitMatch(id, { submittedBy, log }); } catch (e) { log(`✗ FACEIT ${id}: ${e.message}`); }
+  }
+}
+
+/** Share codes → GC replay URLs → parse. Needs a Steam bot login (see valve/gc.js). */
+async function importShareCodes(codes, { submittedBy, log = console.log } = {}) {
+  const results = [];
+  const todo = [];
+  for (const code of codes) {
+    const matchId = `valve-${decodeShareCode(code).matchId}`;
+    if (await target.hasMatch(matchId)) { results.push({ code, matchId, skipped: true }); continue; }
+    todo.push(code);
+  }
+  if (!todo.length) return results;
+  const { replayUrls } = require('./valve/gc');
+  for (const r of await replayUrls(todo)) {
+    const matchId = `valve-${r.matchId}`;
+    if (!r.url) { results.push({ code: r.shareCode, matchId, error: r.error || 'Replay expired or unavailable' }); continue; }
     try {
-      const d = await faceit.matchDetails(id, key);
-      if (!d.demoUrls.length) { log(`no demo for ${id}`); continue; }
-      const signed = await faceit.signedDemoUrl(d.demoUrls[0], dlKey);
-      const buf = demofile.decompress(await demofile.download(signed), d.demoUrls[0]);
-      const m = ingestBuffer(buf, { matchId, source: 'faceit' });
-      log(`✓ FACEIT ${id} → ${m.map}, ${m.nades.length} nades`);
+      const buf = demofile.decompress(await demofile.download(r.url), r.url);
+      const m = await ingestBuffer(buf, { matchId, source: 'valve', submittedBy });
+      log(`✓ MM ${r.shareCode} → ${m.map}, ${m.nades.length} nades`);
+      results.push({ code: r.shareCode, matchId });
     } catch (e) {
-      log(`✗ FACEIT ${id}: ${e.message}`);
+      results.push({ code: r.shareCode, matchId, error: e.message });
     }
   }
+  return results;
 }
 
 async function importValve({ limit = 20, log = console.log } = {}) {
   const opts = {
-    key: process.env.STEAM_API_KEY,
-    steamid: process.env.STEAM_ID64,
-    authCode: process.env.STEAM_AUTH_CODE,
-    knownCode: process.env.STEAM_KNOWN_SHARECODE,
+    key: process.env.STEAM_API_KEY, steamid: process.env.STEAM_ID64,
+    authCode: process.env.STEAM_AUTH_CODE, knownCode: process.env.STEAM_KNOWN_SHARECODE,
   };
   for (const [k, v] of Object.entries(opts)) if (!v) throw new Error(`Missing ${k} in .env (see .env.example)`);
   const codes = await history.walkShareCodes(opts, limit);
   log(`found ${codes.length} new share codes`);
   if (!codes.length) return;
-  const { replayUrls } = require('./valve/gc');
-  for (const r of await replayUrls(codes)) {
-    const matchId = `valve-${r.matchId}`;
-    if (store.hasMatch(matchId)) { log(`skip ${r.shareCode}`); continue; }
-    if (!r.url) { log(`✗ ${r.shareCode}: ${r.error || 'replay expired or unavailable'}`); continue; }
-    try {
-      const buf = demofile.decompress(await demofile.download(r.url), r.url);
-      const m = ingestBuffer(buf, { matchId, source: 'valve' });
-      log(`✓ MM ${r.shareCode} → ${m.map}, ${m.nades.length} nades`);
-    } catch (e) {
-      log(`✗ ${r.shareCode}: ${e.message}`);
-    }
-  }
+  for (const r of await importShareCodes(codes, { log })) if (r.error) log(`✗ ${r.code}: ${r.error}`);
   log(`Tip: set STEAM_KNOWN_SHARECODE=${codes[codes.length - 1]} so next run starts from here.`);
 }
 
-module.exports = { importLocal, importFaceit, importValve, ingestBuffer };
+module.exports = { useStore, ingestBuffer, importLocal, importFaceit, importFaceitMatch, importShareCodes, importValve };

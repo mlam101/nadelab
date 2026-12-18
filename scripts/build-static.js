@@ -17,7 +17,7 @@ let dataDir = process.env.NADELAB_DATA || path.join(ROOT, 'data');
 const hasReal = fs.existsSync(path.join(dataDir, 'matches')) &&
   fs.readdirSync(path.join(dataDir, 'matches')).some((f) => f.endsWith('.json') && !f.startsWith('sample-'));
 let sample = false;
-if (!hasReal) {
+if (!hasReal && !process.env.SUPABASE_URL) {
   sample = true;
   dataDir = path.join(require('os').tmpdir(), 'nadelab-sample');
   fs.rmSync(dataDir, { recursive: true, force: true });
@@ -69,8 +69,13 @@ for (const [id, cfg] of Object.entries(MAPS)) {
 fs.writeFileSync(path.join(DIST, 'data', 'maps.json'), JSON.stringify(maps));
 fs.writeFileSync(path.join(DIST, 'data', 'meta.json'), JSON.stringify({ sample, builtAt: new Date().toISOString() }));
 
-// load lib.js before app.js
+// Supabase config (the anon key is meant to be public; RLS guards writes)
+const sbUrl = process.env.SUPABASE_URL || '', sbAnon = process.env.SUPABASE_ANON_KEY || '';
+fs.writeFileSync(path.join(DIST, 'config.js'), `window.NADELAB_CONFIG = ${JSON.stringify({ supabaseUrl: sbUrl, supabaseAnonKey: sbAnon })};\n`);
+
+// load supabase-js (when configured), config and lib.js before app.js
 const html = path.join(DIST, 'index.html');
-fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace('<script src="app.js"></script>', '<script src="lib.js"></script>\n  <script src="app.js"></script>'));
+const tags = [sbUrl ? '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>' : '', '<script src="config.js"></script>', '<script src="lib.js"></script>', '<script src="app.js"></script>'].filter(Boolean).join('\n  ');
+fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace('<script src="app.js"></script>', tags));
 fs.writeFileSync(path.join(DIST, '.nojekyll'), '');
-console.log(`Built dist/ (${sample ? 'SAMPLE data' : 'real data'}): ${maps.filter((m) => m.nades).map((m) => `${m.id} ${m.nades}`).join(', ')}`);
+console.log(`Built dist/ (${sbUrl ? 'Supabase mode; ' : ''}${sample ? 'SAMPLE data' : 'real data'}): ${maps.filter((m) => m.nades).map((m) => `${m.id} ${m.nades}`).join(', ')}`);

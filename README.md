@@ -36,6 +36,20 @@ One-time setup:
 
 Until real matches exist, the site shows synthetic sample data with a banner. The site is public, so anything in `data/matches/` is public too.
 
+## Multi-user mode (Supabase)
+
+With Supabase configured, the site gets **sign-in** (email link, no password). Signed-in players can link their **FACEIT nickname**, so their matches are pulled automatically, or **add a match** (FACEIT room link or Premier share code). Everyone's utility lands in one shared database that anyone can browse. `.github/workflows/ingest.yml` runs `src/worker.js` every 3 hours to parse new matches into Supabase.
+
+Setup (free tier):
+1. Create a project at supabase.com, then **SQL Editor →** paste `supabase/schema.sql` **→ Run**.
+2. **Authentication → URL Configuration:** set Site URL to `https://<you>.github.io/nadelab/`.
+3. In the GitHub repo, go to **Settings → Secrets and variables → Actions**:
+   - Variables: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (Project Settings → API)
+   - Secrets: `SUPABASE_SERVICE_ROLE_KEY`, `FACEIT_API_KEY` (+ `FACEIT_DOWNLOADS_KEY`, and `STEAM_REFRESH_TOKEN` for share codes)
+4. Re-run "Update data & deploy site", then run "Sync matches into Supabase" once by hand.
+
+Security: the anon key is public by design. Row-level security lets anyone read matches/nades, lets users edit only their own profile and submissions, and leaves writes to parsed data to the worker's service-role key, which lives only in GitHub secrets.
+
 ## How it works
 
 | Stage | File | What it does |
@@ -45,7 +59,8 @@ Until real matches exist, the site shows synthetic sample data with a banner. Th
 | Outcomes | `src/parse/link.js` | Links each grenade to its detonation and to `player_blind` / `player_hurt` / `player_death`. |
 | Cluster | `src/analysis/cluster.js` | Grid-indexed DBSCAN on landing points (spots), then on throw positions inside each spot (lineups). |
 | Rank | `src/analysis/score.js` | Per-type metrics, shrunk toward the map average so small samples don't top the board; percentile → colour. |
-| Viewer | `src/server.js`, `web/` | Zero-dependency Node server + canvas radar. |
+| Viewer | `src/server.js`, `web/` | Zero-dependency Node server + canvas radar; same viewer runs static on Pages. |
+| Multi-user | `supabase/schema.sql`, `src/store/supabase.js`, `src/worker.js` | Accounts, linked FACEIT names, match queue, shared nade table. |
 
 ### Metrics
 

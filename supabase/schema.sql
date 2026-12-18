@@ -1,0 +1,81 @@
+-- nadelab schema. Paste into Supabase → SQL Editor → Run. Safe to re-run.
+
+create table if not exists public.matches (
+  id           text primary key,              -- faceit-<id> | valve-<matchId> | local-<hash>
+  source       text not null,                 -- faceit | valve | local
+  map          text not null,
+  rounds       int,
+  parsed_at    timestamptz not null default now(),
+  submitted_by uuid references auth.users on delete set null
+);
+
+create table if not exists public.nades (
+  id        bigint generated always as identity primary key,
+  match_id  text not null references public.matches(id) on delete cascade,
+  map       text not null,
+  type      text not null,                    -- flash | he | smoke | molotov
+  source    text,
+  side      text,                             -- T | CT
+  steamid   text,
+  name      text,
+  round     int,
+  t         real,                             -- seconds into the round
+  from_x real, from_y real, from_z real,
+  land_x real, land_y real, land_z real,
+  path      jsonb,
+  stats     jsonb
+);
+create index if not exists nades_map_type on public.nades (map, type);
+create index if not exists nades_steamid on public.nades (steamid);
+
+-- one row per signed-in user; the worker tracks their FACEIT matches
+create table if not exists public.profiles (
+  user_id         uuid primary key references auth.users on delete cascade default auth.uid(),
+  faceit_nickname text,
+  steamid         text,                       -- filled in by the worker from FACEIT
+  track           boolean not null default true,
+  updated_at      timestamptz not null default now()
+);
+
+-- one-off matches people ask to add
+create table if not exists public.submissions (
+  id         bigint generated always as identity primary key,
+  user_id    uuid references auth.users on delete cascade default auth.uid(),
+  kind       text not null check (kind in ('faceit_match', 'sharecode')),
+  value      text not null,
+  status     text not null default 'pending', -- pending | done | error
+  error      text,
+  match_id   text,
+  created_at timestamptz not null default now(),
+  unique (kind, value)
+);
+
+alter table public.matches     enable row level security;
+alter table public.nades       enable row level security;
+alter table public.profiles    enable row level security;
+alter table public.submissions enable row level security;
+
+-- anyone can browse utility; only the worker (service role, bypasses RLS) writes it
+drop policy if exists "read matches" on public.matches;
+create policy "read matches" on public.matches for select using (true);
+drop policy if exists "read nades" on public.nades;
+create policy "read nades" on public.nades for select using (true);
+
+drop policy if exists "own profile read" on public.profiles;
+create policy "own profile read" on public.profiles for select using (auth.uid() = user_id);
+drop policy if exists "own profile insert" on public.profiles;
+create policy "own profile insert" on public.profiles for insert with check (auth.uid() = user_id);
+drop policy if exists "own profile update" on public.profiles;
+create policy "own profile update" on public.profiles for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "own submissions read" on public.submissions;
+create policy "own submissions read" on public.submissions for select using (auth.uid() = user_id);
+drop policy if exists "own submissions insert" on public.submissions;
+create policy "own submissions insert" on public.submissions for insert with check (auth.uid() = user_id and status = 'pending');
+
+-- map list with counts for the viewer header
+create or replace view public.map_counts with (security_invoker = true) as
+  select map, count(*)::int as matches, coalesce(sum(n.c), 0)::int as nades
+  from public.matches m
+  left join lateral (select count(*) as c from public.nades where match_id = m.id) n on true
+  group by map;

@@ -1,5 +1,6 @@
 /* nadelab viewer: radar + clustered utility, ranked and coloured by effectiveness */
 const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const canvas = $('#map');
 const ctx = canvas.getContext('2d');
 const state = { maps: [], map: null, type: 'flash', data: null, selected: null, lineup: null, radar: null, metrics: {} };
@@ -10,18 +11,52 @@ const fmt = (v) => (Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(2));
 
 async function fetchJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error(await r.text()); return r.json(); }
 
-// Two backends: the local Node server (/api/*), or the static GitHub Pages build
-// (data/*.json + window.NL, the analysis modules bundled for the browser).
+// Three backends:
+//  - local Node server (/api/*)
+//  - static GitHub Pages build with data/*.json (window.NL = analysis bundled for the browser)
+//  - static build + Supabase (window.NADELAB_CONFIG.supabaseUrl set): data and accounts live in Supabase
 const STATIC = typeof window.NL !== 'undefined';
-const mapCache = {};
-async function mapNades(map) { return (mapCache[map] ||= fetchJSON(`data/${map}.json`).catch(() => [])); }
+const CFG = window.NADELAB_CONFIG || {};
+const SB = STATIC && CFG.supabaseUrl && window.supabase ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey) : null;
+const nadeCache = {};
+
+const fromRow = (r) => ({
+  type: r.type, side: r.side, name: r.name, steamid: r.steamid, matchId: r.match_id, source: r.source,
+  round: r.round, secondsIntoRound: r.t, throwFrom: { x: r.from_x, y: r.from_y, z: r.from_z },
+  land: { x: r.land_x, y: r.land_y, z: r.land_z }, path: r.path, stats: r.stats,
+});
+
+async function sbNades(map, type) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await SB.from('nades').select('*').eq('map', map).eq('type', type).range(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...data.map(fromRow));
+    if (data.length < 1000) return out;
+  }
+}
+
+function loadNades(map, type) {
+  const k = SB ? `${map}:${type}` : map;
+  if (!nadeCache[k]) nadeCache[k] = SB ? sbNades(map, type) : fetchJSON(`data/${map}.json`).catch(() => []);
+  return nadeCache[k];
+}
+
+async function staticMaps() {
+  const maps = await fetchJSON('data/maps.json');
+  if (!SB) return maps;
+  const { data } = await SB.from('map_counts').select('*');
+  const counts = Object.fromEntries((data || []).map((r) => [r.map, r]));
+  return maps.map((m) => ({ ...m, matches: counts[m.id]?.matches || 0, nades: counts[m.id]?.nades || 0 }));
+}
+
 async function getJSON(u) {
   if (!STATIC) return fetchJSON(u);
   const url = new URL(u, location.href), q = url.searchParams, p = NL.require('./payload');
-  if (url.pathname.endsWith('/api/maps')) return fetchJSON('data/maps.json');
+  if (url.pathname.endsWith('/api/maps')) return staticMaps();
   if (url.pathname.endsWith('/api/metrics')) return p.metricsPayload();
-  if (url.pathname.endsWith('/api/players')) return p.playersPayload(await mapNades(q.get('map')));
-  if (url.pathname.endsWith('/api/clusters')) return p.clustersPayload(await mapNades(q.get('map')), q);
+  if (url.pathname.endsWith('/api/players')) return p.playersPayload(await loadNades(q.get('map'), q.get('type') || state.type));
+  if (url.pathname.endsWith('/api/clusters')) return p.clustersPayload(await loadNades(q.get('map'), q.get('type')), q);
   throw new Error(`No static route for ${u}`);
 }
 
@@ -38,10 +73,11 @@ async function init() {
   canvas.onmousemove = onHover;
   canvas.onmouseleave = () => ($('#tooltip').hidden = true);
   fillMetrics();
-  if (STATIC) {
+  if (STATIC && !SB) {
     const meta = await fetchJSON('data/meta.json').catch(() => ({}));
     if (meta.sample) $('#banner').hidden = false;
   }
+  if (SB) initAccount();
   selectMap(state.map);
 }
 
@@ -59,8 +95,8 @@ async function selectMap(id) {
     img.onload = () => { state.radar = img; draw(); };
     img.src = `${STATIC ? '' : '/'}radars/${id}.png`;
   }
-  const players = await getJSON(`/api/players?map=${id}`);
-  $('#player').innerHTML = '<option value="">Everyone</option>' + players.map((p) => `<option value="${p.steamid}">${p.name || p.steamid} (${p.nades})</option>`).join('');
+  const players = await getJSON(`/api/players?map=${id}&type=${state.type}`);
+  $('#player').innerHTML = '<option value="">Everyone</option>' + players.map((p) => `<option value="${esc(p.steamid)}">${esc(p.name || p.steamid)} (${p.nades})</option>`).join('');
   load();
 }
 
@@ -105,7 +141,7 @@ function renderDetail(c) {
       <div class="lineup" data-i="${i}">
         <span class="dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${l.color}"></span>
         ${l.misc ? 'One-off throws' : `Lineup ${i + 1}`} · <b>${fmt(l.score)}</b> · ${l.samples} throws
-        <div class="throws">${l.nades.slice(0, 40).map((n) => `${n.name || n.steamid} · ${n.side || '?'} · R${n.round} ${n.t ?? ''}s — ${statLine(n)}`).join('<br>')}</div>
+        <div class="throws">${l.nades.slice(0, 40).map((n) => `${esc(n.name || n.steamid)} · ${n.side || '?'} · R${n.round} ${n.t ?? ''}s — ${statLine(n)}`).join('<br>')}</div>
       </div>`).join('');
   $('#detail-body').onclick = (e) => {
     const el = e.target.closest('.lineup'); if (!el) return;
@@ -183,6 +219,58 @@ function onHover(e) {
   tip.hidden = false;
   tip.style.left = `${e.offsetX + 14}px`; tip.style.top = `${e.offsetY + 14}px`;
   tip.textContent = `#${c.rank} · ${fmt(c.score)} · ${c.samples} throws`;
+}
+
+// ---------- accounts (Supabase only) ----------
+async function initAccount() {
+  $('#account-btn').hidden = false;
+  $('#account-btn').onclick = () => { $('#account').hidden = !$('#account').hidden; };
+  $('#account-close').onclick = () => { $('#account').hidden = true; };
+  SB.auth.onAuthStateChange(() => renderAccount());
+  renderAccount();
+}
+
+async function renderAccount() {
+  const { data: { session } } = await SB.auth.getSession();
+  const body = $('#account-body');
+  $('#account-btn').textContent = session ? 'My account' : 'Sign in';
+  if (!session) {
+    body.innerHTML = `<p class="muted">Sign in with your email. We'll send a link, no password.</p>
+      <input id="email" type="email" placeholder="you@example.com" />
+      <button id="send-link">Email me a sign-in link</button><p id="acct-msg" class="muted"></p>`;
+    $('#send-link').onclick = async () => {
+      const { error } = await SB.auth.signInWithOtp({ email: $('#email').value.trim(), options: { emailRedirectTo: location.origin + location.pathname } });
+      $('#acct-msg').textContent = error ? error.message : 'Check your inbox for the link.';
+    };
+    return;
+  }
+  const uid = session.user.id;
+  const { data: prof } = await SB.from('profiles').select('*').eq('user_id', uid).maybeSingle();
+  const { data: subs } = await SB.from('submissions').select('*').order('created_at', { ascending: false }).limit(20);
+  body.innerHTML = `<p class="muted">Signed in as ${esc(session.user.email)}</p>
+    <label>FACEIT nickname (your matches get pulled automatically)
+      <input id="faceit-nick" value="${esc(prof?.faceit_nickname)}" placeholder="nickname" /></label>
+    <button id="save-nick">Save</button>
+    ${prof?.steamid ? `<button id="mine">Show only my throws</button>` : ''}
+    <label>Add a match: FACEIT room link or a Premier share code
+      <input id="sub-val" placeholder="https://www.faceit.com/.../room/1-... or CSGO-xxxxx-..." /></label>
+    <button id="submit-match">Add match</button>
+    <p id="acct-msg" class="muted"></p>
+    <ul class="subs">${(subs || []).map((x) => `<li><span>${esc(x.value.slice(0, 42))}</span><b class="st-${esc(x.status)}">${esc(x.status)}</b>${x.error ? `<small>${esc(x.error)}</small>` : ''}</li>`).join('')}</ul>
+    <button id="sign-out" class="ghost">Sign out</button>`;
+  $('#save-nick').onclick = async () => {
+    const { error } = await SB.from('profiles').upsert({ user_id: uid, faceit_nickname: $('#faceit-nick').value.trim() || null, updated_at: new Date().toISOString() });
+    $('#acct-msg').textContent = error ? error.message : 'Saved. New matches show up after the next sync (every few hours).';
+  };
+  $('#submit-match').onclick = async () => {
+    const v = $('#sub-val').value.trim();
+    const kind = /^CSGO-/.test(v) ? 'sharecode' : 'faceit_match';
+    const { error } = await SB.from('submissions').insert({ kind, value: v });
+    $('#acct-msg').textContent = error ? (error.code === '23505' ? 'That match is already queued.' : error.message) : 'Queued.';
+    if (!error) renderAccount();
+  };
+  if ($('#mine')) $('#mine').onclick = () => { $('#player').value = prof.steamid; load(); $('#account').hidden = true; };
+  $('#sign-out').onclick = () => SB.auth.signOut();
 }
 
 init().catch((e) => { $('#summary').textContent = e.message; });
