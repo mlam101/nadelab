@@ -38,14 +38,15 @@ Until real matches exist, the site shows synthetic sample data with a banner. Th
 
 ## Multi-user mode (Supabase)
 
-With Supabase configured, the site gets **sign-in** (email link, no password). Signed-in players can link their **FACEIT nickname**, so their matches are pulled automatically, or **add a match** (FACEIT room link or Premier share code). Everyone's utility lands in one shared database that anyone can browse. `.github/workflows/ingest.yml` runs `src/worker.js` every 3 hours to parse new matches into Supabase.
+With Supabase configured, the site gets **sign-in** (email link, no password). Signed-in players can link their **FACEIT nickname**, so their matches are pulled automatically, or **add a match** (FACEIT room link or Premier share code). For **Premier auto-pull**, a player saves their SteamID64, match-history auth code, and latest share code. The worker then walks their history every run and pulls each new match's replay from Valve through the bot account. Replays Valve has already expired (about a month) are skipped, and the error shows on their account panel. Everyone's utility lands in one shared database that anyone can browse. `.github/workflows/ingest.yml` runs `src/worker.js` every 3 hours to parse new matches into Supabase.
 
 Setup (free tier):
 1. Create a project at supabase.com, then **SQL Editor →** paste `supabase/schema.sql` **→ Run**.
 2. **Authentication → URL Configuration:** set Site URL to `https://<you>.github.io/nadelab/`.
 3. In the GitHub repo, go to **Settings → Secrets and variables → Actions**:
    - Variables: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (Project Settings → API)
-   - Secrets: `SUPABASE_SERVICE_ROLE_KEY`, `FACEIT_API_KEY` (+ `FACEIT_DOWNLOADS_KEY`, and `STEAM_REFRESH_TOKEN` for share codes)
+   - Secrets: `SUPABASE_SERVICE_ROLE_KEY`, `FACEIT_API_KEY` (+ `FACEIT_DOWNLOADS_KEY`)
+   - For Valve matches: `STEAM_API_KEY` (steamcommunity.com/dev/apikey) and `STEAM_REFRESH_TOKEN` for a spare Steam account (`npm install steam-user && node scripts/steam-token.js <username>` prints one)
 4. Re-run "Update data & deploy site", then run "Sync matches into Supabase" once by hand.
 
 Security: the anon key is public by design. Row-level security lets anyone read matches/nades, lets users edit only their own profile and submissions, and leaves writes to parsed data to the worker's service-role key, which lives only in GitHub secrets.

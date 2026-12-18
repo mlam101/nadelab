@@ -27,5 +27,6 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           FACEIT_API_KEY: ${{ secrets.FACEIT_API_KEY }}
           FACEIT_DOWNLOADS_KEY: ${{ secrets.FACEIT_DOWNLOADS_KEY }}
+          STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
           STEAM_REFRESH_TOKEN: ${{ secrets.STEAM_REFRESH_TOKEN }}
           NADELAB_MATCHES_PER_USER: "10"

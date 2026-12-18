@@ -43,3 +43,7 @@ canvas { max-width:100%; max-height:100%; aspect-ratio:1; cursor:crosshair; }
 .subs li { display:flex; flex-wrap:wrap; gap:6px; justify-content:space-between; }
 .subs small { width:100%; color:#e5534b; }
 .st-done { color:hsl(120,60%,55%); } .st-error { color:#e5534b; } .st-pending { color:var(--accent); }
+#account details { border:1px solid var(--line); border-radius:8px; padding:8px; display:flex; flex-direction:column; gap:6px; }
+#account details summary { cursor:pointer; color:var(--text); }
+#account small { color:var(--muted); font-size:11px; }
+#account small.err { color:#e5534b; }

@@ -251,6 +251,16 @@ async function renderAccount() {
     <label>FACEIT nickname (your matches get pulled automatically)
       <input id="faceit-nick" value="${esc(prof?.faceit_nickname)}" placeholder="nickname" /></label>
     <button id="save-nick">Save</button>
+    <details ${prof?.steam_auth_code ? '' : 'open'}><summary>Premier / competitive auto-pull</summary>
+      <label>SteamID64 <input id="steamid" value="${esc(prof?.steamid)}" placeholder="7656119…" /></label>
+      <label>Match history auth code
+        <input id="authcode" value="${esc(prof?.steam_auth_code)}" placeholder="XXXX-XXXXX-XXXX" />
+        <small>help.steampowered.com → Games → CS2 → "Access to your match history"</small></label>
+      <label>Your most recent share code (we pull everything after it)
+        <input id="lastcode" value="${esc(prof?.last_sharecode)}" placeholder="CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx" /></label>
+      <button id="save-valve">Save Valve settings</button>
+      ${prof?.valve_error ? `<small class="err">${esc(prof.valve_error)}</small>` : ''}
+    </details>
     ${prof?.steamid ? `<button id="mine">Show only my throws</button>` : ''}
     <label>Add a match: FACEIT room link or a Premier share code
       <input id="sub-val" placeholder="https://www.faceit.com/.../room/1-... or CSGO-xxxxx-..." /></label>
@@ -261,6 +271,13 @@ async function renderAccount() {
   $('#save-nick').onclick = async () => {
     const { error } = await SB.from('profiles').upsert({ user_id: uid, faceit_nickname: $('#faceit-nick').value.trim() || null, updated_at: new Date().toISOString() });
     $('#acct-msg').textContent = error ? error.message : 'Saved. New matches show up after the next sync (every few hours).';
+  };
+  $('#save-valve').onclick = async () => {
+    const steamid = $('#steamid').value.trim(), code = $('#lastcode').value.trim(), auth = $('#authcode').value.trim();
+    if (steamid && !/^7656\d{13}$/.test(steamid)) { $('#acct-msg').textContent = 'SteamID64 should be 17 digits starting with 7656.'; return; }
+    if (code && !/^CSGO(-[A-Za-z0-9]{5}){5}$/.test(code)) { $('#acct-msg').textContent = 'That share code doesn\'t look right.'; return; }
+    const { error } = await SB.from('profiles').upsert({ user_id: uid, steamid: steamid || null, steam_auth_code: auth || null, last_sharecode: code || null, updated_at: new Date().toISOString() });
+    $('#acct-msg').textContent = error ? error.message : 'Saved. New Premier matches get pulled every few hours.';
   };
   $('#submit-match').onclick = async () => {
     const v = $('#sub-val').value.trim();

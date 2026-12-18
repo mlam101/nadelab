@@ -32,7 +32,7 @@ create index if not exists nades_steamid on public.nades (steamid);
 create table if not exists public.profiles (
   user_id         uuid primary key references auth.users on delete cascade default auth.uid(),
   faceit_nickname text,
-  steamid         text,                       -- filled in by the worker from FACEIT
+  steamid         text,                       -- SteamID64; entered by the user or filled in from FACEIT
   track           boolean not null default true,
   updated_at      timestamptz not null default now()
 );
@@ -49,6 +49,11 @@ create table if not exists public.submissions (
   created_at timestamptz not null default now(),
   unique (kind, value)
 );
+
+-- Valve auto-pull: the player's match-history auth code and where the walk last stopped
+alter table public.profiles add column if not exists steam_auth_code text;
+alter table public.profiles add column if not exists last_sharecode  text;
+alter table public.profiles add column if not exists valve_error     text;
 
 alter table public.matches     enable row level security;
 alter table public.nades       enable row level security;
