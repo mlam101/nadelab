@@ -25,6 +25,17 @@ Copy `.env.example` to `.env` and fill in the keys for FACEIT / Steam.
 ### Radar images
 Valve's radar art isn't redistributed here. Export `de_<map>_radar_psd.png` (1024×1024) from `pak01_dir.vpk` → `panorama/images/overviews/` with Source 2 Viewer, and save it as `web/radars/de_<map>.png`. Without it the viewer draws a grid.
 
+## Free hosting (GitHub Pages)
+
+The viewer also builds as a static site: `npm run build` writes `dist/` with the match data and the clustering bundled to run in the browser. `.github/workflows/pages.yml` rebuilds and deploys on every push to `main`, and once a day pulls new FACEIT matches and commits them to `data/matches/`.
+
+One-time setup:
+1. **Settings → Pages → Source: GitHub Actions.**
+2. Optional, for the daily FACEIT pull: **Settings → Secrets and variables → Actions**. Add the secret `FACEIT_API_KEY` (and `FACEIT_DOWNLOADS_KEY` if it's a separate key), and the variable `FACEIT_NICKNAMES` (comma-separated).
+3. Local and Valve demos: run `import` / `valve` on your PC, then commit `data/matches/` and push.
+
+Until real matches exist, the site shows synthetic sample data with a banner. The site is public, so anything in `data/matches/` is public too.
+
 ## How it works
 
 | Stage | File | What it does |

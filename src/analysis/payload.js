@@ -1,0 +1,46 @@
+'use strict';
+/**
+ * Pure view-model builders shared by the Node server and the static (GitHub Pages)
+ * build, where they run in the browser. No Node APIs in here.
+ */
+const { clusterNades } = require('./cluster');
+const { rankClusters, METRICS } = require('./score');
+
+const slim = (n) => ({ type: n.type, side: n.side, name: n.name, steamid: n.steamid, matchId: n.matchId, round: n.round, t: n.secondsIntoRound, from: n.throwFrom, land: n.land, path: n.path, stats: n.stats });
+
+function filterNades(nades, f) {
+  return nades.filter((n) =>
+    (!f.type || n.type === f.type) && (!f.side || n.side === f.side) &&
+    (!f.player || n.steamid === f.player) && (!f.source || n.source === f.source));
+}
+
+/** @param q URLSearchParams-like with get() */
+function clustersPayload(mapNades, q) {
+  const type = q.get('type') || 'flash';
+  const nades = filterNades(mapNades, { type, side: q.get('side'), player: q.get('player'), source: q.get('source') });
+  const clusters = clusterNades(nades, type, { minPts: Number(q.get('min') || 3) });
+  const ranked = rankClusters(clusters, nades, type, q.get('metric'));
+  return {
+    map: q.get('map'), type, total: nades.length, metric: ranked.metric, metricLabel: ranked.label, mapAverage: ranked.prior,
+    clusters: ranked.clusters.map((c) => ({
+      id: c.id, rank: c.rank, color: c.color, score: c.score, raw: c.raw, samples: c.samples, land: c.land,
+      lineups: c.lineups.map((l) => ({ id: l.id, from: l.from, land: l.land, score: l.score, raw: l.raw, samples: l.samples, color: l.color, misc: l.misc, nades: l.members.map(slim) })),
+    })),
+  };
+}
+
+function playersPayload(mapNades) {
+  const seen = new Map();
+  for (const n of mapNades) {
+    const p = seen.get(n.steamid) || { steamid: n.steamid, name: n.name, nades: 0 };
+    p.nades++; p.name = n.name || p.name;
+    seen.set(n.steamid, p);
+  }
+  return [...seen.values()].sort((a, b) => b.nades - a.nades);
+}
+
+function metricsPayload() {
+  return Object.fromEntries(Object.entries(METRICS).map(([t, m]) => [t, Object.entries(m).map(([k, v]) => ({ key: k, label: v.label }))]));
+}
+
+module.exports = { clustersPayload, playersPayload, metricsPayload, filterNades };

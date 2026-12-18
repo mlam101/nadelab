@@ -3,31 +3,16 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const store = require('./store/store');
-const { clusterNades } = require('./analysis/cluster');
-const { rankClusters, METRICS, colorFor } = require('./analysis/score');
+const { colorFor } = require('./analysis/score');
 const { tendencies } = require('./antistrat');
 const MAPS = require('../config/maps.json');
 
 const WEB = path.join(__dirname, '..', 'web');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json' };
 
-const slim = (n) => ({ type: n.type, side: n.side, name: n.name, steamid: n.steamid, matchId: n.matchId, round: n.round, t: n.secondsIntoRound, from: n.throwFrom, land: n.land, path: n.path, stats: n.stats });
-
-function clustersPayload(q) {
-  const type = q.get('type') || 'flash';
-  const filter = { map: q.get('map'), type, side: q.get('side') || undefined, player: q.get('player') || undefined, source: q.get('source') || undefined };
-  const nades = store.allNades(filter);
-  const minPts = Number(q.get('min') || 3);
-  const clusters = clusterNades(nades, type, { minPts });
-  const ranked = rankClusters(clusters, nades, type, q.get('metric'));
-  return {
-    map: filter.map, type, total: nades.length, metric: ranked.metric, metricLabel: ranked.label, mapAverage: ranked.prior,
-    clusters: ranked.clusters.map((c) => ({
-      id: c.id, rank: c.rank, color: c.color, score: c.score, raw: c.raw, samples: c.samples, land: c.land,
-      lineups: c.lineups.map((l) => ({ id: l.id, from: l.from, land: l.land, score: l.score, raw: l.raw, samples: l.samples, color: l.color, misc: l.misc, nades: l.members.map(slim) })),
-    })),
-  };
-}
+const payload = require('./analysis/payload');
+const clustersPayload = (q) => payload.clustersPayload(store.allNades({ map: q.get('map') }), q);
+const playersPayload = (map) => payload.playersPayload(store.allNades({ map }));
 
 function mapsPayload() {
   const counts = {};
@@ -42,16 +27,6 @@ function mapsPayload() {
   }));
 }
 
-function playersPayload(map) {
-  const seen = new Map();
-  for (const n of store.allNades({ map })) {
-    const p = seen.get(n.steamid) || { steamid: n.steamid, name: n.name, nades: 0 };
-    p.nades++; p.name = n.name || p.name;
-    seen.set(n.steamid, p);
-  }
-  return [...seen.values()].sort((a, b) => b.nades - a.nades);
-}
-
 function send(res, code, body, type = 'application/json') {
   res.writeHead(code, { 'Content-Type': type });
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
@@ -63,7 +38,7 @@ function createServer() {
     const q = url.searchParams;
     try {
       if (url.pathname === '/api/maps') return send(res, 200, mapsPayload());
-      if (url.pathname === '/api/metrics') return send(res, 200, Object.fromEntries(Object.entries(METRICS).map(([t, m]) => [t, Object.entries(m).map(([k, v]) => ({ key: k, label: v.label }))])));
+      if (url.pathname === '/api/metrics') return send(res, 200, payload.metricsPayload());
       if (url.pathname === '/api/players') return send(res, 200, playersPayload(q.get('map')));
       if (url.pathname === '/api/clusters') return send(res, 200, clustersPayload(q));
       if (url.pathname === '/api/antistrat') {

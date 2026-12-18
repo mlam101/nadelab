@@ -1,0 +1,63 @@
+name: Update data & deploy site
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 11 * * *" # daily, 3-4am Pacific
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --omit=optional
+      - run: npm test
+
+      # Pull new FACEIT matches when the repo has a FACEIT_API_KEY secret and a FACEIT_NICKNAMES variable
+      - name: Ingest FACEIT matches
+        if: github.event_name != 'push'
+        env:
+          FACEIT_API_KEY: ${{ secrets.FACEIT_API_KEY }}
+          FACEIT_DOWNLOADS_KEY: ${{ secrets.FACEIT_DOWNLOADS_KEY }}
+          FACEIT_NICKNAMES: ${{ vars.FACEIT_NICKNAMES }}
+        run: |
+          if [ -z "$FACEIT_API_KEY" ] || [ -z "$FACEIT_NICKNAMES" ]; then echo "FACEIT not configured, skipping"; exit 0; fi
+          for nick in $(echo "$FACEIT_NICKNAMES" | tr ',' ' '); do node src/cli.js faceit "$nick" --limit 20 || true; done
+
+      - name: Commit new match data
+        if: github.event_name != 'push'
+        run: |
+          git add data/matches
+          if git diff --cached --quiet; then echo "no new matches"; exit 0; fi
+          git -c user.name="nadelab-bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "data: new matches"
+          git push
+
+      - run: node scripts/build-static.js
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

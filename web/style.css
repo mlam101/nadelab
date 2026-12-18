@@ -31,3 +31,4 @@ canvas { max-width:100%; max-height:100%; aspect-ratio:1; cursor:crosshair; }
 .lineup.on { border-color:var(--accent); }
 .lineup b { font-variant-numeric:tabular-nums; }
 .throws { font-size:12px; color:var(--muted); margin-top:6px; max-height:160px; overflow:auto; }
+#banner { background:#3b2a07; color:var(--accent); padding:6px 18px; font-size:12px; border-bottom:1px solid var(--line); }

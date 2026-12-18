@@ -8,7 +8,22 @@ const toPx = (cfg, p) => ({ x: (p.x - cfg.pos_x) / cfg.scale, y: (cfg.pos_y - p.
 const cfg = () => state.maps.find((m) => m.id === state.map);
 const fmt = (v) => (Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(2));
 
-async function getJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error(await r.text()); return r.json(); }
+async function fetchJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error(await r.text()); return r.json(); }
+
+// Two backends: the local Node server (/api/*), or the static GitHub Pages build
+// (data/*.json + window.NL, the analysis modules bundled for the browser).
+const STATIC = typeof window.NL !== 'undefined';
+const mapCache = {};
+async function mapNades(map) { return (mapCache[map] ||= fetchJSON(`data/${map}.json`).catch(() => [])); }
+async function getJSON(u) {
+  if (!STATIC) return fetchJSON(u);
+  const url = new URL(u, location.href), q = url.searchParams, p = NL.require('./payload');
+  if (url.pathname.endsWith('/api/maps')) return fetchJSON('data/maps.json');
+  if (url.pathname.endsWith('/api/metrics')) return p.metricsPayload();
+  if (url.pathname.endsWith('/api/players')) return p.playersPayload(await mapNades(q.get('map')));
+  if (url.pathname.endsWith('/api/clusters')) return p.clustersPayload(await mapNades(q.get('map')), q);
+  throw new Error(`No static route for ${u}`);
+}
 
 async function init() {
   [state.maps, state.metrics] = await Promise.all([getJSON('/api/maps'), getJSON('/api/metrics')]);
@@ -23,6 +38,10 @@ async function init() {
   canvas.onmousemove = onHover;
   canvas.onmouseleave = () => ($('#tooltip').hidden = true);
   fillMetrics();
+  if (STATIC) {
+    const meta = await fetchJSON('data/meta.json').catch(() => ({}));
+    if (meta.sample) $('#banner').hidden = false;
+  }
   selectMap(state.map);
 }
 
@@ -38,7 +57,7 @@ async function selectMap(id) {
   if (cfg().hasRadar) {
     const img = new Image();
     img.onload = () => { state.radar = img; draw(); };
-    img.src = `/radars/${id}.png`;
+    img.src = `${STATIC ? '' : '/'}radars/${id}.png`;
   }
   const players = await getJSON(`/api/players?map=${id}`);
   $('#player').innerHTML = '<option value="">Everyone</option>' + players.map((p) => `<option value="${p.steamid}">${p.name || p.steamid} (${p.nades})</option>`).join('');
