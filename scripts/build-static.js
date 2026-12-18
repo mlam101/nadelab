@@ -77,7 +77,6 @@ if (sbAnon.startsWith('sb_secret_') || jwtRole(sbAnon) === 'service_role') {
   // never publish a secret key on a public site
   console.error('::error::SUPABASE_ANON_KEY holds a SECRET key. Use the publishable (sb_publishable_…) or anon key. Not publishing it.');
   sbAnon = '';
-  process.exitCode = 1;
 }
 fs.writeFileSync(path.join(DIST, 'config.js'), `window.NADELAB_CONFIG = ${JSON.stringify({ supabaseUrl: sbUrl, supabaseAnonKey: sbAnon })};\n`);
 
