@@ -84,3 +84,11 @@ create or replace view public.map_counts with (security_invoker = true) as
   from public.matches m
   left join lateral (select count(*) as c from public.nades where match_id = m.id) n on true
   group by map;
+
+-- Newer Supabase projects don't grant table access to the API roles automatically
+grant usage on schema public to anon, authenticated, service_role;
+grant select on public.matches, public.nades, public.map_counts to anon, authenticated;
+grant select, insert, update on public.profiles to authenticated;
+grant select, insert on public.submissions to authenticated;
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;

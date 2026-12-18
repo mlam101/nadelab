@@ -70,7 +70,15 @@ fs.writeFileSync(path.join(DIST, 'data', 'maps.json'), JSON.stringify(maps));
 fs.writeFileSync(path.join(DIST, 'data', 'meta.json'), JSON.stringify({ sample, builtAt: new Date().toISOString() }));
 
 // Supabase config (the anon key is meant to be public; RLS guards writes)
-const sbUrl = process.env.SUPABASE_URL || '', sbAnon = process.env.SUPABASE_ANON_KEY || '';
+const sbUrl = process.env.SUPABASE_URL || '';
+let sbAnon = process.env.SUPABASE_ANON_KEY || '';
+const jwtRole = (k) => { try { return JSON.parse(Buffer.from(k.split('.')[1], 'base64url')).role; } catch { return null; } };
+if (sbAnon.startsWith('sb_secret_') || jwtRole(sbAnon) === 'service_role') {
+  // never publish a secret key on a public site
+  console.error('::error::SUPABASE_ANON_KEY holds a SECRET key. Use the publishable (sb_publishable_…) or anon key. Not publishing it.');
+  sbAnon = '';
+  process.exitCode = 1;
+}
 fs.writeFileSync(path.join(DIST, 'config.js'), `window.NADELAB_CONFIG = ${JSON.stringify({ supabaseUrl: sbUrl, supabaseAnonKey: sbAnon })};\n`);
 
 // load supabase-js (when configured), config and lib.js before app.js
