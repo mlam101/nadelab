@@ -1,0 +1,26 @@
+{
+  "name": "nadelab",
+  "version": "0.1.0",
+  "description": "CS2 utility tracker: every grenade from your FACEIT and Valve matches on the radar, clustered into spots and lineups, ranked and coloured by effectiveness. Anti-strat next.",
+  "main": "src/cli.js",
+  "bin": { "nadelab": "src/cli.js" },
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "serve": "node src/cli.js serve",
+    "import": "node src/cli.js import",
+    "faceit": "node src/cli.js faceit",
+    "valve": "node src/cli.js valve",
+    "sample": "node scripts/seed-sample.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@laihoe/demoparser2": "^0.42.3",
+    "fzstd": "^0.1.1",
+    "seek-bzip": "^2.0.0"
+  },
+  "optionalDependencies": {
+    "globaloffensive": "^3.3.0",
+    "steam-user": "^5.3.0"
+  }
+}

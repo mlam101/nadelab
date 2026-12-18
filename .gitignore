@@ -1,0 +1,8 @@
+node_modules/
+data/
+.env
+*.dem
+*.dem.gz
+*.dem.zst
+*.dem.bz2
+web/radars/*.png
