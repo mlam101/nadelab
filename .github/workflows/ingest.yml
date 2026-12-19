@@ -22,7 +22,10 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Which keys are set
-        run: for k in SUPABASE_SERVICE_ROLE_KEY FACEIT_API_KEY FACEIT_DOWNLOADS_KEY STEAM_API_KEY STEAM_REFRESH_TOKEN; do if [ -n "${!k}" ]; then echo "$k: set"; else echo "$k: MISSING"; fi; done
+        run: |
+          for k in SUPABASE_SERVICE_ROLE_KEY FACEIT_API_KEY FACEIT_DOWNLOADS_KEY STEAM_API_KEY STEAM_REFRESH_TOKEN; do
+            if [ -n "${!k}" ]; then echo "$k is set"; else echo "$k is MISSING"; fi
+          done
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || vars.SUPABASE_SERVICE_ROLE_KEY }}
           FACEIT_API_KEY: ${{ secrets.FACEIT_API_KEY || vars.FACEIT_API_KEY }}
