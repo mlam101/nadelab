@@ -30,6 +30,9 @@
         <button data-type="molotov">Molotovs</button>
         <button data-type="smoke">Smokes</button>
       </section>
+      <label>Show
+        <select id="view"><option value="spots">Spots (ranked clusters)</option><option value="all">All throws</option></select>
+      </label>
       <label>Side
         <select id="side"><option value="">Both</option><option value="T">T</option><option value="CT">CT</option></select>
       </label>
@@ -47,7 +50,8 @@
         <select id="source"><option value="">All</option><option value="faceit">FACEIT</option><option value="valve">Valve MM</option><option value="local">Local demos</option></select>
       </label>
       <label>Min throws per spot <input id="min" type="number" min="2" value="3" /></label>
-      <div class="legend"><span>worse</span><i></i><span>better</span></div>
+      <div class="legend" id="legend-spots"><span>worse</span><i></i><span>better</span></div>
+      <div class="legend sides" id="legend-sides" hidden><span><b class="ct"></b>CT</span><span><b class="t"></b>T</span></div>
       <p id="summary" class="muted"></p>
       <ol id="ranking"></ol>
     </aside>
@@ -55,8 +59,8 @@
       <canvas id="map" width="1024" height="1024"></canvas>
       <div id="tooltip" hidden></div>
     </section>
-    <aside id="detail" hidden>
-      <button id="close" aria-label="Close">×</button>
+    <aside id="detail">
+      <button id="close" aria-label="Close" hidden>×</button>
       <h2 id="detail-title"></h2>
       <div id="detail-body"></div>
     </aside>

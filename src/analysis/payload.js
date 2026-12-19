@@ -8,6 +8,20 @@ const { rankClusters, METRICS } = require('./score');
 
 const slim = (n) => ({ type: n.type, side: n.side, name: n.name, steamid: n.steamid, matchId: n.matchId, round: n.round, t: n.secondsIntoRound, from: n.throwFrom, land: n.land, path: n.path, stats: n.stats });
 
+/** Flash rate: share of flashes that blind at least one enemy. Flash assist rate: share where the
+ *  thrower's team kills an enemy while still blind from it. Null for other grenade types. */
+function flashSummary(nades) {
+  const f = nades.filter((n) => n.type === 'flash' && n.stats);
+  if (!f.length) return null;
+  const share = (pred) => f.filter(pred).length / f.length;
+  return {
+    flashes: f.length,
+    flashRate: share((n) => n.stats.enemiesFlashed > 0),
+    assistRate: share((n) => n.stats.flashKills > 0),
+    enemiesPerFlash: f.reduce((a, n) => a + (n.stats.enemiesFlashed || 0), 0) / f.length,
+  };
+}
+
 const day = (v) => (v ? String(v).slice(0, 10) : '');
 function filterNades(nades, f) {
   return nades.filter((n) =>
@@ -25,9 +39,12 @@ function clustersPayload(mapNades, q) {
   const clusters = clusterNades(nades, type, { minPts: Number(q.get('min') || 3) });
   const ranked = rankClusters(clusters, nades, type, q.get('metric'));
   return {
-    map: q.get('map'), type, total: nades.length, metric: ranked.metric, metricLabel: ranked.label, mapAverage: ranked.prior,
+    map: q.get('map'), type, total: nades.length, flash: flashSummary(nades),
+    sides: { CT: nades.filter((n) => n.side === 'CT').length, T: nades.filter((n) => n.side === 'T').length },
+    nades: q.get('view') === 'all' ? nades.map(slim) : undefined, metric: ranked.metric, metricLabel: ranked.label, mapAverage: ranked.prior,
     clusters: ranked.clusters.map((c) => ({
       id: c.id, rank: c.rank, color: c.color, score: c.score, raw: c.raw, samples: c.samples, land: c.land,
+      flash: flashSummary(c.members || c.lineups.flatMap((l) => l.members)),
       lineups: c.lineups.map((l) => ({ id: l.id, from: l.from, land: l.land, score: l.score, raw: l.raw, samples: l.samples, color: l.color, misc: l.misc, nades: l.members.map(slim) })),
     })),
   };
@@ -47,4 +64,4 @@ function metricsPayload() {
   return Object.fromEntries(Object.entries(METRICS).map(([t, m]) => [t, Object.entries(m).map(([k, v]) => ({ key: k, label: v.label }))]));
 }
 
-module.exports = { clustersPayload, playersPayload, metricsPayload, filterNades };
+module.exports = { flashSummary, clustersPayload, playersPayload, metricsPayload, filterNades };

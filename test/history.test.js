@@ -37,3 +37,13 @@ test('refresh token must be a desktop (client) token', () => {
   assert.throws(() => checkRefreshToken(tok(['web'])), /desktop/);
   assert.throws(() => checkRefreshToken('nope'), /not a Steam refresh token/);
 });
+
+test('flash rate and flash assist rate', () => {
+  const { flashSummary } = require('../src/analysis/payload');
+  const f = (e, k) => ({ type: 'flash', stats: { enemiesFlashed: e, flashKills: k } });
+  const s = flashSummary([f(2, 1), f(1, 0), f(0, 0), f(0, 0)]);
+  assert.equal(s.flashes, 4);
+  assert.equal(s.flashRate, 0.5);
+  assert.equal(s.assistRate, 0.25);
+  assert.equal(flashSummary([{ type: 'he', stats: {} }]), null);
+});
