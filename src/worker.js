@@ -53,11 +53,13 @@ async function main() {
         const codes = backfill ? [backfill, ...walked] : walked;
         console.log(`${p.steamid}: ${codes.length} share codes to queue${backfill ? ' (import all)' : ''}`);
         await sb.queueShareCodes(p.user_id, codes);
-        const patch = { valve_error: null, valve_backfill_from: null };
+        const patch = { valve_error: walked.error ? walked.error.message.slice(0, 300) : null, valve_backfill_from: null };
         if (codes.length) patch.last_sharecode = codes[codes.length - 1];
+        if (walked.error) console.log(`… ${p.steamid}: stopped early (${walked.error.message}); continuing next sync`);
         await sb.updateProfile(p.user_id, patch);
       } catch (e) {
         console.log(`✗ Valve ${p.steamid}: ${e.message}`);
+        // keep valve_backfill_from so "Import all" resumes on the next sync
         await sb.updateProfile(p.user_id, { valve_error: e.message.slice(0, 300) }).catch(() => {});
       }
     }

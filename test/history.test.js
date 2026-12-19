@@ -1,0 +1,31 @@
+'use strict';
+process.env.NADELAB_STEAM_RETRY_MS = '1,1';
+const test = require('node:test');
+const assert = require('node:assert');
+const history = require('../src/ingest/valve/history');
+
+function mockFetch(replies) {
+  let i = 0;
+  global.fetch = async () => {
+    const [status, body] = replies[Math.min(i++, replies.length - 1)];
+    return { status, ok: status >= 200 && status < 300, statusText: '', json: async () => body, text: async () => JSON.stringify(body ?? '') };
+  };
+}
+const opts = { key: 'k', steamid: '76561190000000000', authCode: 'AAAA-AAAAA-AAAA', knownCode: 'CSGO-start' };
+
+test('retries 429 then continues the walk', async () => {
+  mockFetch([[429], [200, { result: { nextcode: 'CSGO-a' } }], [200, { result: { nextcode: 'n/a' } }]]);
+  assert.deepStrictEqual([...await history.walkShareCodes(opts, 10)], ['CSGO-a']);
+});
+
+test('keeps codes found before Steam keeps throttling', async () => {
+  mockFetch([[200, { result: { nextcode: 'CSGO-a' } }], [429], [429], [429]]);
+  const codes = await history.walkShareCodes(opts, 10);
+  assert.deepStrictEqual([...codes], ['CSGO-a']);
+  assert.match(codes.error.message, /rate-limiting/);
+});
+
+test('throws a clear error when the first lookup is throttled', async () => {
+  mockFetch([[429]]);
+  await assert.rejects(history.walkShareCodes(opts, 10), /rate-limiting/);
+});
