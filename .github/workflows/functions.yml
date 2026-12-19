@@ -19,16 +19,17 @@ jobs:
       REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      - uses: actions/setup-node@v4
         with:
-          version: latest
+          node-version: 22
+      - run: npm install --no-save --no-package-lock supabase@2
       - name: Deploy
         run: |
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then echo "::error::Add a SUPABASE_ACCESS_TOKEN secret (supabase.com/dashboard/account/tokens)"; exit 1; fi
           REF=$(echo "$SB_URL" | sed -E 's#https://([^.]+)\..*#\1#')
-          supabase functions deploy steam-auth --project-ref "$REF" --no-verify-jwt
-          supabase functions deploy kick-sync --project-ref "$REF"
+          npx supabase functions deploy steam-auth --project-ref "$REF" --no-verify-jwt
+          npx supabase functions deploy kick-sync --project-ref "$REF"
           ARGS=("SITE_URL=$SITE" "GH_REPO=$REPO")
           [ -n "$STEAM_KEY" ] && ARGS+=("STEAM_API_KEY=$STEAM_KEY")
           [ -n "$DISPATCH_TOKEN" ] && ARGS+=("GH_DISPATCH_TOKEN=$DISPATCH_TOKEN")
-          supabase secrets set --project-ref "$REF" "${ARGS[@]}"
+          npx supabase secrets set --project-ref "$REF" "${ARGS[@]}"
