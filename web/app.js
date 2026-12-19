@@ -421,6 +421,10 @@ async function renderAccount() {
     <div class="upload">
       <b>Upload demos (.dem)</b>
       <small>Old matches you downloaded in CS2 are in <code>Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\replays</code>. Pick one or many; they're compressed in your browser first. Files are deleted once parsed.</small>
+      <button id="sync-folder">Sync replays folder</button>
+      <small>Uploads only the demos in that folder that haven't been uploaded yet. Chrome and Edge remember the folder, so next time it's one click.</small>
+      <input id="folder-files" type="file" webkitdirectory multiple hidden data-no-draft />
+      <small>Or pick files yourself:</small>
       <input id="demo-files" type="file" accept=".dem" multiple data-no-draft />
       <button id="upload-demos">Upload</button>
     </div>
@@ -463,6 +467,8 @@ async function renderAccount() {
     if (!error) { Drafts.clear(scope, ['sub-val']); kickSync(); renderAccount(); }
   };
   $('#upload-demos').onclick = () => uploadDemos(uid, [...$('#demo-files').files]);
+  $('#sync-folder').onclick = () => syncFolder(uid);
+  $('#folder-files').onchange = () => uploadNew(uid, [...$('#folder-files').files]);
   if ($('#mine')) $('#mine').onclick = () => { $('#player').value = prof.steamid; load(); $('#account').hidden = true; };
   $('#sign-out').onclick = () => { Drafts.clear(scope); SB.auth.signOut(); };
 }
@@ -481,7 +487,7 @@ async function uploadDemos(uid, files) {
       if (!/\.dem$/i.test(f.name)) throw new Error('not a .dem file');
       msg(`Compressing ${label}…`);
       const gz = await new Response(f.stream().pipeThrough(new CompressionStream('gzip'))).blob();
-      const base = `${uid}/${Date.now()}-${f.name.replace(/[^\w.-]+/g, '_')}.gz`;
+      const base = `${uid}/${Date.now()}-${safeName(f.name)}.gz`;
       const parts = Math.max(1, Math.ceil(gz.size / PART));
       for (let p = 0; p < parts; p++) {
         msg(`Uploading ${label} (${Math.round((gz.size / 1048576) * ((p + 1) / parts))} of ${Math.round(gz.size / 1048576)} MB)…`);
@@ -504,6 +510,64 @@ async function uploadDemos(uid, files) {
   msg(`Uploaded ${ok} demo${ok === 1 ? '' : 's'}. They're parsed on the next sync.`);
   kickSync();
   renderAccount();
+}
+
+// ---------- "Sync replays folder": upload only demos that aren't uploaded yet ----------
+const safeName = (n) => n.replace(/[^\w.-]+/g, '_');
+const demoKey = (name, mtime) => `${safeName(name)}|${new Date(mtime).toISOString()}`;
+
+// Remember the picked folder between visits (File System Access API, Chrome/Edge)
+function idb(op, value) {
+  return new Promise((resolve) => {
+    const req = indexedDB.open('nadelab', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('kv');
+    req.onerror = () => resolve(null);
+    req.onsuccess = () => {
+      const tx = req.result.transaction('kv', op === 'get' ? 'readonly' : 'readwrite');
+      const r = op === 'get' ? tx.objectStore('kv').get('replays') : tx.objectStore('kv').put(value, 'replays');
+      r.onsuccess = () => resolve(r.result ?? null);
+      r.onerror = () => resolve(null);
+    };
+  });
+}
+
+async function syncFolder(uid) {
+  const msg = (t) => ($('#acct-msg').textContent = t);
+  if (!window.showDirectoryPicker) { $('#folder-files').click(); return; } // Firefox/Safari: plain folder picker
+  try {
+    let dir = await idb('get');
+    if (dir && (await dir.queryPermission({ mode: 'read' })) !== 'granted' && (await dir.requestPermission({ mode: 'read' })) !== 'granted') dir = null;
+    if (!dir) { dir = await window.showDirectoryPicker({ id: 'cs2-replays', mode: 'read' }); await idb('put', dir); }
+    msg(`Reading ${dir.name}…`);
+    const files = [];
+    for await (const entry of dir.values()) if (entry.kind === 'file' && /\.dem$/i.test(entry.name)) files.push(await entry.getFile());
+    await uploadNew(uid, files);
+  } catch (e) {
+    if (e.name !== 'AbortError') msg(e.message);
+  }
+}
+
+async function uploadNew(uid, files) {
+  const msg = (t) => ($('#acct-msg').textContent = t);
+  const dems = files.filter((f) => /\.dem$/i.test(f.name));
+  if (!dems.length) { msg('No .dem files in that folder. CS2 keeps them in game\\csgo\\replays.'); return; }
+  const done = new Set();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await SB.from('submissions').select('value,status').eq('kind', 'upload').range(from, from + 999);
+    if (error) { msg(error.message); return; }
+    for (const s of data) {
+      if (s.status === 'error') continue; // failed ones get another try
+      const [base, qs] = s.value.split('?');
+      const name = base.split('/').pop().replace(/^\d+-/, '').replace(/\.gz$/, '');
+      const mtime = new URLSearchParams(qs || '').get('mtime');
+      if (mtime) done.add(`${name}|${mtime}`);
+    }
+    if (data.length < 1000) break;
+  }
+  const todo = dems.filter((f) => !done.has(demoKey(f.name, f.lastModified)));
+  if (!todo.length) { msg(`All ${dems.length} demos in that folder are already uploaded.`); return; }
+  msg(`${todo.length} new of ${dems.length} demos. Uploading…`);
+  await uploadDemos(uid, todo);
 }
 
 // ---------- Steam bot (admins only; the steam-bot function decides who that is) ----------
