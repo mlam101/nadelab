@@ -21,13 +21,21 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      - name: Which keys are set
+        run: for k in SUPABASE_SERVICE_ROLE_KEY FACEIT_API_KEY FACEIT_DOWNLOADS_KEY STEAM_API_KEY STEAM_REFRESH_TOKEN; do if [ -n "${!k}" ]; then echo "$k: set"; else echo "$k: MISSING"; fi; done
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || vars.SUPABASE_SERVICE_ROLE_KEY }}
+          FACEIT_API_KEY: ${{ secrets.FACEIT_API_KEY || vars.FACEIT_API_KEY }}
+          FACEIT_DOWNLOADS_KEY: ${{ secrets.FACEIT_DOWNLOADS_KEY || vars.FACEIT_DOWNLOADS_KEY }}
+          STEAM_API_KEY: ${{ secrets.STEAM_API_KEY || vars.STEAM_API_KEY }}
+          STEAM_REFRESH_TOKEN: ${{ secrets.STEAM_REFRESH_TOKEN || vars.STEAM_REFRESH_TOKEN }}
       - run: node src/worker.js
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          FACEIT_API_KEY: ${{ secrets.FACEIT_API_KEY }}
-          FACEIT_DOWNLOADS_KEY: ${{ secrets.FACEIT_DOWNLOADS_KEY }}
-          STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
-          STEAM_REFRESH_TOKEN: ${{ secrets.STEAM_REFRESH_TOKEN }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || vars.SUPABASE_SERVICE_ROLE_KEY }}
+          FACEIT_API_KEY: ${{ secrets.FACEIT_API_KEY || vars.FACEIT_API_KEY }}
+          FACEIT_DOWNLOADS_KEY: ${{ secrets.FACEIT_DOWNLOADS_KEY || vars.FACEIT_DOWNLOADS_KEY }}
+          STEAM_API_KEY: ${{ secrets.STEAM_API_KEY || vars.STEAM_API_KEY }}
+          STEAM_REFRESH_TOKEN: ${{ secrets.STEAM_REFRESH_TOKEN || vars.STEAM_REFRESH_TOKEN }}
           NADELAB_MATCHES_PER_USER: "10"
           NADELAB_SUBMISSIONS_PER_RUN: "30"
