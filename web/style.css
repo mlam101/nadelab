@@ -119,7 +119,7 @@ footer { max-width:1100px; margin:0 auto; padding:24px; font-size:13px; }
 .legend.sides { display:flex; gap:16px; }
 .legend.sides b { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:middle; }
 .legend.sides b.ct { background:var(--ct); } .legend.sides b.t { background:var(--t); }
-.rates { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0; }
+.rates { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:8px 0; }
 .rates div { background:#151b23; border:1px solid var(--line); border-radius:8px; padding:8px; }
 .rates b { display:block; font-size:20px; }
 .rates small { color:#8b96a5; }

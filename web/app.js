@@ -159,7 +159,8 @@ async function load() {
 function ratesHtml(f) {
   if (!f) return '';
   return `<div class="rates"><div><b>${pct(f.flashRate)}</b><small>Flash rate (blinds an enemy)</small></div>
-    <div><b>${pct(f.assistRate)}</b><small>Flash assist rate (flashed enemy killed)</small></div></div>`;
+    <div><b>${pct(f.assistRate)}</b><small>Flash assist rate (flashed enemy killed)</small></div>
+    <div><b>${f.enemiesPerFlash.toFixed(2)}</b><small>Enemies flashed per flash</small></div></div>`;
 }
 
 function renderRanking() {
