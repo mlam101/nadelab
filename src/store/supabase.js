@@ -60,6 +60,18 @@ const queueShareCodes = (userId, codes) => codes.length && rest('submissions?on_
 });
 const finishSubmission = (id, patch) => rest(`submissions?id=eq.${id}`, { method: 'PATCH', body: patch });
 
+/** Uploaded demo parts in the private "demos" bucket. */
+async function storage(path, method = 'GET', body) {
+  const res = await fetch(`${URL_()}/storage/v1/object/${path}`, {
+    method, headers: { apikey: KEY(), Authorization: `Bearer ${KEY()}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) throw new Error(`Storage ${method} ${path.split('/')[0]} ${res.status}: ${await res.text()}`);
+  return method === 'GET' ? Buffer.from(await res.arrayBuffer()) : null;
+}
+const downloadUpload = (name) => storage(`demos/${name}`);
+const deleteUploads = (names) => storage('demos', 'DELETE', { prefixes: names });
+
 /** Private bot settings (table bot_secrets; only the service role can read it). */
 async function getBotSecret(name) {
   try {
@@ -78,4 +90,4 @@ async function setBotSecret(name, value, meta = {}) {
   });
 }
 
-module.exports = { getBotSecret, setBotSecret, enabled, hasMatch, saveMatch, profiles, updateProfile, setProfileSteamId, pendingSubmissions, queueShareCodes, finishSubmission, toRow };
+module.exports = { downloadUpload, deleteUploads, getBotSecret, setBotSecret, enabled, hasMatch, saveMatch, profiles, updateProfile, setProfileSteamId, pendingSubmissions, queueShareCodes, finishSubmission, toRow };

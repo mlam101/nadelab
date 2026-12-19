@@ -124,3 +124,6 @@ footer { max-width:1100px; margin:0 auto; padding:24px; font-size:13px; }
 .rates b { display:block; font-size:20px; }
 .rates small { color:#8b96a5; }
 #detail .empty { color:#8b96a5; }
+
+.upload { display:flex; flex-direction:column; gap:6px; margin:10px 0; padding:10px; border:1px dashed var(--line); border-radius:8px; }
+.upload code { word-break:break-all; font-size:11px; }

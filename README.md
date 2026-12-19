@@ -126,3 +126,7 @@ curl -s -X POST http://localhost:3000/create/refresh-token \
 ```
 
 The response is the token, starting with `eyA`. Save it as the `STEAM_REFRESH_TOKEN` Actions secret. It lasts about 200 days. Use a spare account that has CS2 in its library, not your main one: the bot logging in would kick your main account out of a game.
+
+## Uploading demos from the site
+
+My account → Upload demos takes `.dem` files (for example old matches from CS2's `game/csgo/replays` folder). The browser gzips each one and uploads it in 45 MB parts to the private `demos` bucket (the free tier caps files at 50 MB). The worker joins the parts, parses the demo as source `local`, and deletes the files. Needs `supabase/schema.sql` re-run (adds the bucket, its upload policy, and the `upload` submission kind).

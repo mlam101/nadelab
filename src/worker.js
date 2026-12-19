@@ -84,6 +84,24 @@ async function main() {
   console.log(`${subs.length} pending submissions`);
   const codes = [];
   for (const s of subs) {
+    if (s.kind === 'upload') {
+      // value: "<user id>/<file>.dem.gz?parts=N&mtime=ISO"
+      const [base, qs] = s.value.split('?');
+      const q = new URLSearchParams(qs || '');
+      const parts = Math.max(1, Number(q.get('parts')) || 1);
+      const names = Array.from({ length: parts }, (_, i) => (parts > 1 ? `${base}.part${i}` : base));
+      if (!base.startsWith(`${s.user_id}/`)) { await sb.finishSubmission(s.id, { status: 'error', error: 'Upload is not in your folder' }); continue; }
+      try {
+        const buf = Buffer.concat(await Promise.all(names.map((n) => sb.downloadUpload(n))));
+        const r = await ingest.importUploaded(buf, { name: base.split('/').pop(), playedAt: q.get('mtime') || null, submittedBy: s.user_id });
+        await sb.finishSubmission(s.id, { status: 'done', match_id: r.matchId, updated_at: new Date().toISOString() });
+      } catch (e) {
+        console.log(`✗ upload ${s.id} (${base}): ${e.message}`);
+        await sb.finishSubmission(s.id, { status: 'error', error: e.message.slice(0, 300), updated_at: new Date().toISOString() });
+      }
+      await sb.deleteUploads(names).catch((e) => console.log(`could not delete ${base}: ${e.message}`));
+      continue;
+    }
     if (s.kind === 'faceit_match') {
       const id = faceit.parseMatchId(s.value);
       if (!id) { await sb.finishSubmission(s.id, { status: 'error', error: 'Not a FACEIT match id or link' }); continue; }

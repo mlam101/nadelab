@@ -32,6 +32,17 @@ async function importLocal(dir, log = console.log) {
   }
 }
 
+/** One demo a player uploaded from the site (gzipped, maybe split in parts). */
+async function importUploaded(buf, { name, playedAt, submittedBy, log = console.log } = {}) {
+  const dem = demofile.decompress(buf, '.gz');
+  if (dem.subarray(0, 7).toString() !== 'PBDEMS2') throw new Error('Not a CS2 demo (.dem) file');
+  const matchId = `local-${crypto.createHash('sha1').update(dem.subarray(0, 1 << 20)).digest('hex').slice(0, 16)}`;
+  if (await target.hasMatch(matchId)) { log(`skip ${name} (already imported)`); return { matchId, skipped: true }; }
+  const m = await ingestBuffer(dem, { matchId, source: 'local', playedAt, submittedBy });
+  log(`✓ upload ${name} → ${m.map}, ${m.nades.length} nades`);
+  return { matchId, map: m.map, nades: m.nades.length };
+}
+
 function faceitKeys() {
   const key = process.env.FACEIT_API_KEY;
   if (!key) throw new Error('Set FACEIT_API_KEY');
@@ -100,4 +111,4 @@ async function importValve({ limit = 20, log = console.log } = {}) {
   log(`Tip: set STEAM_KNOWN_SHARECODE=${codes[codes.length - 1]} so next run starts from here.`);
 }
 
-module.exports = { useStore, ingestBuffer, importLocal, importFaceit, importFaceitMatch, importShareCodes, importValve };
+module.exports = { useStore, ingestBuffer, importLocal, importUploaded, importFaceit, importFaceitMatch, importShareCodes, importValve };

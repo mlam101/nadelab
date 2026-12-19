@@ -91,6 +91,17 @@ create policy "own submissions read" on public.submissions for select using (aut
 drop policy if exists "own submissions insert" on public.submissions;
 create policy "own submissions insert" on public.submissions for insert with check (auth.uid() = user_id and status = 'pending');
 
+-- uploaded .dem files: the browser gzips them and uploads in parts under demos/<user id>/;
+-- the worker joins the parts, parses the demo, and deletes the files (keeps the 1 GB free tier clear)
+alter table public.submissions drop constraint if exists submissions_kind_check;
+alter table public.submissions add constraint submissions_kind_check check (kind in ('faceit_match', 'sharecode', 'upload'));
+insert into storage.buckets (id, name, public, file_size_limit)
+  values ('demos', 'demos', false, 50000000)
+  on conflict (id) do update set public = false, file_size_limit = 50000000;
+drop policy if exists "upload own demos" on storage.objects;
+create policy "upload own demos" on storage.objects for insert to authenticated
+  with check (bucket_id = 'demos' and (storage.foldername(name))[1] = auth.uid()::text);
+
 -- Private bot settings (the Steam bot's refresh token). RLS on and no policies, so only the
 -- service role (worker, edge functions) can touch it; the site never sees the token.
 create table if not exists public.bot_secrets (

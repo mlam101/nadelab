@@ -418,9 +418,15 @@ async function renderAccount() {
     <label>Add a match: FACEIT room link or a Premier share code
       <input id="sub-val" placeholder="https://www.faceit.com/.../room/1-... or CSGO-xxxxx-..." /></label>
     <button id="submit-match">Add match</button>
+    <div class="upload">
+      <b>Upload demos (.dem)</b>
+      <small>Old matches you downloaded in CS2 are in <code>Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\replays</code>. Pick one or many; they're compressed in your browser first. Files are deleted once parsed.</small>
+      <input id="demo-files" type="file" accept=".dem" multiple data-no-draft />
+      <button id="upload-demos">Upload</button>
+    </div>
     <p id="acct-msg" class="muted"></p>
     <div id="progress"></div>
-    <ul class="subs">${(subs || []).map((x) => `<li><span>${esc(x.value.slice(0, 42))}</span><b class="st-${esc(x.status)}">${esc(x.status)}</b>${x.error ? `<small>${esc(x.error)}</small>` : ''}</li>`).join('')}</ul>
+    <ul class="subs">${(subs || []).map((x) => `<li><span>${esc(x.kind === 'upload' ? `Upload: ${x.value.split('?')[0].split('/').pop().replace(/^\d+-/, '').replace(/\.gz$/, '')}` : x.value).slice(0, 42)}</span><b class="st-${esc(x.status)}">${esc(x.status)}</b>${x.error ? `<small>${esc(x.error)}</small>` : ''}</li>`).join('')}</ul>
     <div id="bot-admin"></div>
     <button id="sign-out" class="ghost">Sign out</button>`;
   const scope = `account:${uid}`;
@@ -456,8 +462,48 @@ async function renderAccount() {
     $('#acct-msg').textContent = error ? (error.code === '23505' ? 'That match is already queued.' : error.message) : 'Queued.';
     if (!error) { Drafts.clear(scope, ['sub-val']); kickSync(); renderAccount(); }
   };
+  $('#upload-demos').onclick = () => uploadDemos(uid, [...$('#demo-files').files]);
   if ($('#mine')) $('#mine').onclick = () => { $('#player').value = prof.steamid; load(); $('#account').hidden = true; };
   $('#sign-out').onclick = () => { Drafts.clear(scope); SB.auth.signOut(); };
+}
+
+// ---------- demo uploads: gzip in the browser, upload in parts under the 50 MB free-tier file limit ----------
+const PART = 45 * 1024 * 1024;
+async function uploadDemos(uid, files) {
+  const msg = (t) => ($('#acct-msg').textContent = t);
+  if (!files.length) { msg('Pick one or more .dem files first.'); return; }
+  if (typeof CompressionStream === 'undefined') { msg('This browser can\'t compress files. Try Chrome, Edge or Firefox.'); return; }
+  $('#upload-demos').disabled = true;
+  let ok = 0;
+  for (const [i, f] of files.entries()) {
+    const label = `${i + 1}/${files.length} ${f.name}`;
+    try {
+      if (!/\.dem$/i.test(f.name)) throw new Error('not a .dem file');
+      msg(`Compressing ${label}…`);
+      const gz = await new Response(f.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+      const base = `${uid}/${Date.now()}-${f.name.replace(/[^\w.-]+/g, '_')}.gz`;
+      const parts = Math.max(1, Math.ceil(gz.size / PART));
+      for (let p = 0; p < parts; p++) {
+        msg(`Uploading ${label} (${Math.round((gz.size / 1048576) * ((p + 1) / parts))} of ${Math.round(gz.size / 1048576)} MB)…`);
+        const name = parts > 1 ? `${base}.part${p}` : base;
+        const { error } = await SB.storage.from('demos').upload(name, gz.slice(p * PART, (p + 1) * PART), { contentType: 'application/gzip', upsert: false });
+        if (error) throw new Error(/bucket/i.test(error.message) ? 'uploads need supabase/schema.sql re-run' : error.message);
+      }
+      const value = `${base}?parts=${parts}&mtime=${encodeURIComponent(new Date(f.lastModified).toISOString())}`;
+      const { error } = await SB.from('submissions').insert({ kind: 'upload', value });
+      if (error) throw new Error(/check constraint/i.test(error.message) ? 'uploads need supabase/schema.sql re-run' : error.message);
+      ok++;
+    } catch (e) {
+      msg(`${label}: ${e.message}`);
+      $('#upload-demos').disabled = false;
+      if (ok) { kickSync(); renderProgress(uid); }
+      return;
+    }
+  }
+  $('#upload-demos').disabled = false;
+  msg(`Uploaded ${ok} demo${ok === 1 ? '' : 's'}. They're parsed on the next sync.`);
+  kickSync();
+  renderAccount();
 }
 
 // ---------- Steam bot (admins only; the steam-bot function decides who that is) ----------

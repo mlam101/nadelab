@@ -47,3 +47,11 @@ test('flash rate and flash assist rate', () => {
   assert.equal(s.assistRate, 0.25);
   assert.equal(flashSummary([{ type: 'he', stats: {} }]), null);
 });
+
+test('uploaded files must be CS2 demos', async () => {
+  const zlib = require('zlib');
+  const ingest = require('../src/ingest');
+  ingest.useStore({ hasMatch: async () => false, saveMatch: async () => {} });
+  await assert.rejects(ingest.importUploaded(zlib.gzipSync(Buffer.from('hello world')), { name: 'x.dem' }), /Not a CS2 demo/);
+  ingest.useStore(require('../src/store/store'));
+});
