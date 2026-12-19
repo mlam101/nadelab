@@ -91,6 +91,17 @@ create policy "own submissions read" on public.submissions for select using (aut
 drop policy if exists "own submissions insert" on public.submissions;
 create policy "own submissions insert" on public.submissions for insert with check (auth.uid() = user_id and status = 'pending');
 
+-- Private bot settings (the Steam bot's refresh token). RLS on and no policies, so only the
+-- service role (worker, edge functions) can touch it; the site never sees the token.
+create table if not exists public.bot_secrets (
+  name       text primary key,
+  value      text not null,
+  meta       jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table public.bot_secrets enable row level security;
+revoke all on public.bot_secrets from anon, authenticated;
+
 -- map list with counts for the viewer header
 create or replace view public.map_counts with (security_invoker = true) as
   select map, count(*)::int as matches, coalesce(sum(n.c), 0)::int as nades
@@ -104,4 +115,5 @@ grant select on public.matches, public.nades, public.map_counts to anon, authent
 grant select, insert, update on public.profiles to authenticated;
 grant select, insert on public.submissions to authenticated;
 grant all on all tables in schema public to service_role;
+revoke all on public.bot_secrets from anon, authenticated;
 grant usage, select on all sequences in schema public to authenticated, service_role;

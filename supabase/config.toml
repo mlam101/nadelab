@@ -4,3 +4,6 @@ verify_jwt = false
 
 [functions.kick-sync]
 verify_jwt = true
+
+[functions.steam-bot]
+verify_jwt = true

@@ -60,4 +60,22 @@ const queueShareCodes = (userId, codes) => codes.length && rest('submissions?on_
 });
 const finishSubmission = (id, patch) => rest(`submissions?id=eq.${id}`, { method: 'PATCH', body: patch });
 
-module.exports = { enabled, hasMatch, saveMatch, profiles, updateProfile, setProfileSteamId, pendingSubmissions, queueShareCodes, finishSubmission, toRow };
+/** Private bot settings (table bot_secrets; only the service role can read it). */
+async function getBotSecret(name) {
+  try {
+    const rows = await rest(`bot_secrets?select=value,meta&name=eq.${encodeURIComponent(name)}`);
+    return rows[0] || null;
+  } catch (e) {
+    if (/bot_secrets/.test(e.message) && /404|42P01|PGRST205/.test(e.message)) return null; // schema not re-run yet
+    throw e;
+  }
+}
+
+async function setBotSecret(name, value, meta = {}) {
+  await rest('bot_secrets?on_conflict=name', {
+    method: 'POST', prefer: 'resolution=merge-duplicates',
+    body: [{ name, value, meta, updated_at: new Date().toISOString() }],
+  });
+}
+
+module.exports = { getBotSecret, setBotSecret, enabled, hasMatch, saveMatch, profiles, updateProfile, setProfileSteamId, pendingSubmissions, queueShareCodes, finishSubmission, toRow };

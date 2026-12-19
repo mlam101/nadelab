@@ -28,6 +28,10 @@ function checkRefreshToken(token) {
   if (payload.exp && payload.exp * 1000 < Date.now()) throw new Error('STEAM_REFRESH_TOKEN has expired; create a new one');
 }
 
+let tokenSaver = null;
+/** Steam hands out a fresh refresh token now and then; fn(token) stores it. */
+function onRefreshToken(fn) { tokenSaver = fn; }
+
 async function withGC(fn) {
   if (process.env.STEAM_REFRESH_TOKEN) checkRefreshToken(process.env.STEAM_REFRESH_TOKEN);
   const { SteamUser, GlobalOffensive } = loadDeps();
@@ -38,7 +42,13 @@ async function withGC(fn) {
     user.once('error', reject);
     setTimeout(() => reject(new Error('Timed out connecting to the CS2 GC')), 60000);
   });
-  if (process.env.STEAM_REFRESH_TOKEN) user.logOn({ refreshToken: process.env.STEAM_REFRESH_TOKEN.trim() });
+  if (process.env.STEAM_REFRESH_TOKEN) {
+    user.on('refreshToken', (t) => {
+      process.env.STEAM_REFRESH_TOKEN = t;
+      if (tokenSaver) Promise.resolve(tokenSaver(t)).catch((e) => console.log(`Could not save the renewed Steam token: ${e.message}`));
+    });
+    user.logOn({ refreshToken: process.env.STEAM_REFRESH_TOKEN.trim(), renewRefreshTokens: true });
+  }
   else user.logOn({ accountName: process.env.STEAM_USERNAME, password: process.env.STEAM_PASSWORD });
   user.once('loggedOn', () => user.gamesPlayed([730]));
   try {
@@ -78,4 +88,4 @@ async function replayUrls(shareCodes) {
   });
 }
 
-module.exports = { checkRefreshToken, replayUrls };
+module.exports = { checkRefreshToken, onRefreshToken, replayUrls };

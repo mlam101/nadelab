@@ -17,9 +17,24 @@ const LIMIT = Number(process.env.NADELAB_MATCHES_PER_USER || 10);
 const PER_RUN = Number(process.env.NADELAB_SUBMISSIONS_PER_RUN || 30); // demos downloaded per run
 const MAX_BACKFILL = 1000;
 
+/** The bot token saved from the site (steam-bot function) wins over the STEAM_REFRESH_TOKEN secret. */
+async function loadSteamBot() {
+  const saved = await sb.getBotSecret('steam_refresh_token');
+  if (saved?.value) {
+    process.env.STEAM_REFRESH_TOKEN = saved.value;
+    console.log(`Steam bot: token saved from the site${saved.meta?.account ? ` (${saved.meta.account})` : ''}`);
+  } else if (process.env.STEAM_REFRESH_TOKEN) {
+    console.log('Steam bot: STEAM_REFRESH_TOKEN secret');
+  }
+  if (process.env.STEAM_REFRESH_TOKEN) {
+    require('./ingest/valve/gc').onRefreshToken((t) => sb.setBotSecret('steam_refresh_token', t, { ...(saved?.meta || {}), renewed_at: new Date().toISOString() }));
+  }
+}
+
 async function main() {
   if (!sb.enabled()) throw new Error('Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY');
   ingest.useStore(sb);
+  await loadSteamBot();
 
   const people = await sb.profiles();
   console.log(`${people.length} tracked players`);

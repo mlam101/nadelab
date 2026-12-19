@@ -112,7 +112,11 @@ Score = `(n·mean + 10·mapAvg) / (n + 10)`.
 
 ## Steam bot token (STEAM_REFRESH_TOKEN)
 
-Valve share codes are turned into replay downloads by a spare Steam account that talks to the CS2 game coordinator. It needs a **desktop** refresh token. One way to make it is [steam-auth-server](https://github.com/Sadzurami/steam-auth-server), run on your own computer:
+Valve share codes are turned into replay downloads by a spare Steam account that talks to the CS2 game coordinator. It needs a **desktop** refresh token.
+
+**Easiest: from the site.** Re-run `supabase/schema.sql` (adds the private `bot_secrets` table), sign in as an admin, open My account → Steam bot, and log the spare account in there. The `steam-bot` edge function makes the token with steam-session and saves it to `bot_secrets`; the worker uses it and saves renewed tokens. Admins are the `NADELAB_ADMINS` Actions variable (SteamID64s and/or sign-in emails, comma separated).
+
+**Or locally,** with [steam-auth-server](https://github.com/Sadzurami/steam-auth-server), run on your own computer:
 
 ```bash
 docker run --rm -p 3000:3000 ghcr.io/sadzurami/steam-auth-server:latest

@@ -17,6 +17,8 @@ jobs:
       DISPATCH_TOKEN: ${{ secrets.NADELAB_DISPATCH_TOKEN }}
       SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
       REPO: ${{ github.repository }}
+      # Who may set the Steam bot from the site: SteamID64s and/or sign-in emails, comma separated
+      ADMINS: ${{ vars.NADELAB_ADMINS || '76561199043251336' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,7 +31,8 @@ jobs:
           REF=$(echo "$SB_URL" | sed -E 's#https://([^.]+)\..*#\1#')
           npx supabase functions deploy steam-auth --project-ref "$REF" --no-verify-jwt
           npx supabase functions deploy kick-sync --project-ref "$REF"
-          ARGS=("SITE_URL=$SITE" "GH_REPO=$REPO")
+          npx supabase functions deploy steam-bot --project-ref "$REF"
+          ARGS=("SITE_URL=$SITE" "GH_REPO=$REPO" "ADMINS=$ADMINS")
           [ -n "$STEAM_KEY" ] && ARGS+=("STEAM_API_KEY=$STEAM_KEY")
           [ -n "$DISPATCH_TOKEN" ] && ARGS+=("GH_DISPATCH_TOKEN=$DISPATCH_TOKEN")
           npx supabase secrets set --project-ref "$REF" "${ARGS[@]}"

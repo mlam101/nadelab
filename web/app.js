@@ -318,6 +318,7 @@ async function renderAccount() {
     <p id="acct-msg" class="muted"></p>
     <div id="progress"></div>
     <ul class="subs">${(subs || []).map((x) => `<li><span>${esc(x.value.slice(0, 42))}</span><b class="st-${esc(x.status)}">${esc(x.status)}</b>${x.error ? `<small>${esc(x.error)}</small>` : ''}</li>`).join('')}</ul>
+    <div id="bot-admin"></div>
     <button id="sign-out" class="ghost">Sign out</button>`;
   const scope = `account:${uid}`;
   Drafts.bind(body, scope);
@@ -344,6 +345,7 @@ async function renderAccount() {
     if (!error) { Drafts.clear(scope, ['backfill-code']); kickSync(); renderAccount(); }
   };
   renderProgress(uid);
+  renderBotAdmin();
   $('#submit-match').onclick = async () => {
     const v = $('#sub-val').value.trim();
     const kind = /^CSGO-/.test(v) ? 'sharecode' : 'faceit_match';
@@ -353,6 +355,53 @@ async function renderAccount() {
   };
   if ($('#mine')) $('#mine').onclick = () => { $('#player').value = prof.steamid; load(); $('#account').hidden = true; };
   $('#sign-out').onclick = () => { Drafts.clear(scope); SB.auth.signOut(); };
+}
+
+// ---------- Steam bot (admins only; the steam-bot function decides who that is) ----------
+async function renderBotAdmin(state) {
+  const box = $('#bot-admin');
+  if (!box) return;
+  if (!state) {
+    const { data, error } = await SB.functions.invoke('steam-bot', { body: {} });
+    if (error || !data?.admin) { box.innerHTML = ''; return; }
+    state = data;
+  }
+  const bot = state.bot;
+  const until = bot?.expires ? new Date(bot.expires).toLocaleDateString() : null;
+  box.innerHTML = `<details ${bot ? '' : 'open'}><summary>Steam bot (admin)</summary>
+    <p class="muted">A spare Steam account with CS2 in its library downloads Premier replays. Don't use your main account: the bot would kick it out of games. The password is only used for this login and is never saved.</p>
+    ${bot ? `<p>Bot: <b>${esc(bot.account || 'set')}</b>${until ? `, token good until ${esc(until)}` : ''}. <button id="bot-remove" class="ghost">Remove</button></p>` : '<p class="muted">No bot yet, so Premier matches stay pending.</p>'}
+    <label>Steam username <input id="bot-user" autocomplete="off" /></label>
+    <label>Password <input id="bot-pass" type="password" autocomplete="new-password" /></label>
+    <label ${state.needsCode ? '' : 'hidden'} id="bot-code-row">${state.needsCode === 'email' ? 'Code Steam just emailed you' : 'Steam Guard code from the Steam app'}
+      <input id="bot-code" autocomplete="one-time-code" /></label>
+    <button id="bot-save">${bot ? 'Replace bot' : 'Set up bot'}</button>
+    <small id="bot-msg" class="${state.error ? 'err' : 'muted'}">${esc(state.error || (state.saved ? 'Saved. The next sync downloads your queued Premier matches.' : ''))}</small>
+  </details>`;
+  if ($('#bot-remove')) $('#bot-remove').onclick = async () => {
+    const { data } = await SB.functions.invoke('steam-bot', { body: { remove: true } });
+    renderBotAdmin(data);
+  };
+  $('#bot-save').onclick = async () => {
+    const username = $('#bot-user').value.trim(), password = $('#bot-pass').value, guardCode = $('#bot-code').value.trim();
+    if (!username || !password) { $('#bot-msg').textContent = 'Enter the username and password.'; return; }
+    $('#bot-save').disabled = true;
+    $('#bot-msg').className = 'muted';
+    $('#bot-msg').textContent = 'Logging in to Steam…';
+    const { data, error } = await SB.functions.invoke('steam-bot', { body: { username, password, guardCode } });
+    let res = data;
+    if (error) { try { res = await error.context.json(); } catch { res = { admin: true, bot: state.bot, error: error.message }; } }
+    if (res?.needsCode) {
+      $('#bot-save').disabled = false;
+      $('#bot-code-row').hidden = false;
+      $('#bot-code-row').firstChild.textContent = res.needsCode === 'email' ? 'Code Steam just emailed you ' : 'Steam Guard code from the Steam app ';
+      $('#bot-msg').textContent = res.needsCode === 'email' ? 'Steam emailed a code. Enter it and press the button again.' : 'Enter the code from the Steam app and press the button again.';
+      $('#bot-code').focus();
+      return;
+    }
+    renderBotAdmin({ ...res, bot: res?.bot ?? state.bot });
+    if (res?.saved) kickSync();
+  };
 }
 
 init().catch((e) => { $('#summary').textContent = e.message; });
