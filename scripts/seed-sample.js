@@ -41,6 +41,6 @@ for (let m = 0; m < 6; m++) {
     const f = { x: jitter(from.x, 40), y: jitter(from.y, 40), z: 0 }, l = { x: jitter(land.x, 70), y: jitter(land.y, 70), z: 0 };
     nades.push({ type, steamid: players[p], name: names[p], team: side === 'T' ? 2 : 3, side, round, secondsIntoRound: Math.round(jitter(30, 25)), throwFrom: f, land: l, path: [[f.x, f.y, 0], [l.x, l.y, 0]], map: 'de_dust2', matchId: `sample-${m}`, source: 'local', stats: stats(type, q) });
   }
-  store.saveMatch({ matchId: `sample-${m}`, source: 'local', map: 'de_dust2', rounds: 22, parsedAt: new Date().toISOString(), nades, synthetic: true });
+  store.saveMatch({ matchId: `sample-${m}`, source: 'local', map: 'de_dust2', rounds: 22, parsedAt: new Date().toISOString(), playedAt: new Date(Date.UTC(2026, 10, 1 + m * 6)).toISOString(), nades, synthetic: true });
 }
 console.log('Wrote 6 synthetic de_dust2 matches. Run: npm run serve');

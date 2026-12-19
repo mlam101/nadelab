@@ -59,7 +59,7 @@ for (const [id, cfg] of Object.entries(MAPS)) {
   if (id.startsWith('_')) continue;
   const nades = store.allNades({ map: id }).map((n) => ({
     type: n.type, side: n.side, name: n.name, steamid: n.steamid, matchId: n.matchId, source: n.source,
-    round: n.round, secondsIntoRound: n.secondsIntoRound, throwFrom: pt(n.throwFrom), land: pt(n.land),
+    round: n.round, secondsIntoRound: n.secondsIntoRound, throwFrom: pt(n.throwFrom), land: pt(n.land), playedAt: n.playedAt ? String(n.playedAt).slice(0, 10) : null,
     path: thin(n.path || [], 12).map(([x, y, z]) => [r(x), r(y), r(z)]), stats: n.stats,
   }));
   const matches = new Set(nades.map((n) => n.matchId)).size;

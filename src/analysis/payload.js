@@ -8,8 +8,10 @@ const { rankClusters, METRICS } = require('./score');
 
 const slim = (n) => ({ type: n.type, side: n.side, name: n.name, steamid: n.steamid, matchId: n.matchId, round: n.round, t: n.secondsIntoRound, from: n.throwFrom, land: n.land, path: n.path, stats: n.stats });
 
+const day = (v) => (v ? String(v).slice(0, 10) : '');
 function filterNades(nades, f) {
   return nades.filter((n) =>
+    (!f.from || (day(n.playedAt) && day(n.playedAt) >= f.from)) && (!f.to || (day(n.playedAt) && day(n.playedAt) <= f.to)) &&
     (!f.type || n.type === f.type) && (!f.side || n.side === f.side) &&
     (!f.player || n.steamid === f.player) && (!f.source || n.source === f.source) &&
     (!f.level || f.split == null || isNaN(f.split) || ((n.land?.z ?? Infinity) < f.split) === (f.level === 'lower')));
@@ -19,7 +21,7 @@ function filterNades(nades, f) {
 function clustersPayload(mapNades, q) {
   const type = q.get('type') || 'flash';
   const nades = filterNades(mapNades, { type, side: q.get('side'), player: q.get('player'), source: q.get('source'),
-    level: q.get('level'), split: q.get('split') === null || q.get('split') === '' ? null : Number(q.get('split')) });
+    from: q.get('from') || '', to: q.get('to') || '', level: q.get('level'), split: q.get('split') === null || q.get('split') === '' ? null : Number(q.get('split')) });
   const clusters = clusterNades(nades, type, { minPts: Number(q.get('min') || 3) });
   const ranked = rankClusters(clusters, nades, type, q.get('metric'));
   return {

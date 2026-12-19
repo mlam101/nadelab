@@ -2,7 +2,7 @@ name: Sync matches into Supabase
 
 on:
   schedule:
-    - cron: "17 */3 * * *" # every 3 hours
+    - cron: "*/30 * * * *" # every 30 min; idle runs finish in seconds
   workflow_dispatch:
 
 concurrency:
@@ -30,3 +30,4 @@ jobs:
           STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
           STEAM_REFRESH_TOKEN: ${{ secrets.STEAM_REFRESH_TOKEN }}
           NADELAB_MATCHES_PER_USER: "10"
+          NADELAB_SUBMISSIONS_PER_RUN: "30"

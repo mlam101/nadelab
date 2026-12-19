@@ -54,6 +54,19 @@ create table if not exists public.submissions (
 alter table public.profiles add column if not exists steam_auth_code text;
 alter table public.profiles add column if not exists last_sharecode  text;
 alter table public.profiles add column if not exists valve_error     text;
+-- "import all": the oldest share code the player has; the worker walks forward from it once
+alter table public.profiles add column if not exists valve_backfill_from text;
+
+-- when the match was played (for date filters)
+alter table public.matches add column if not exists played_at timestamptz;
+alter table public.nades   add column if not exists played_at timestamptz;
+create index if not exists nades_played_at on public.nades (played_at);
+update public.matches set played_at = parsed_at where played_at is null;
+update public.nades n set played_at = m.played_at from public.matches m where n.match_id = m.id and n.played_at is null;
+
+-- where a submission came from: typed by the player, or queued by the history walk
+alter table public.submissions add column if not exists source     text not null default 'manual';
+alter table public.submissions add column if not exists updated_at timestamptz not null default now();
 
 alter table public.matches     enable row level security;
 alter table public.nades       enable row level security;

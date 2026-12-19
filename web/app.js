@@ -23,7 +23,7 @@ const nadeCache = {};
 const fromRow = (r) => ({
   type: r.type, side: r.side, name: r.name, steamid: r.steamid, matchId: r.match_id, source: r.source,
   round: r.round, secondsIntoRound: r.t, throwFrom: { x: r.from_x, y: r.from_y, z: r.from_z },
-  land: { x: r.land_x, y: r.land_y, z: r.land_z }, path: r.path, stats: r.stats,
+  land: { x: r.land_x, y: r.land_y, z: r.land_z }, path: r.path, stats: r.stats, playedAt: r.played_at,
 });
 
 async function sbNades(map, type) {
@@ -70,6 +70,15 @@ async function init() {
   $('#types').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; state.type = b.dataset.type; fillMetrics(); load(); };
   for (const id of ['side', 'metric', 'player', 'source', 'min']) $(`#${id}`).onchange = load;
   $('#level').onchange = () => { loadRadar(); load(); };
+  for (const id of ['date-from', 'date-to']) $(`#${id}`).onchange = load;
+  $('.date-presets').onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const iso = (d) => d.toISOString().slice(0, 10);
+    $('#date-to').value = '';
+    $('#date-from').value = b.dataset.days ? iso(new Date(Date.now() - b.dataset.days * 864e5)) : '';
+    load();
+  };
+  Drafts.bind($('#controls'), 'filters');
   $('#close').onclick = () => select(null);
   canvas.onclick = onClick;
   canvas.onmousemove = onHover;
@@ -113,7 +122,7 @@ function loadRadar() {
 
 async function load() {
   const m = cfg(), split = m && m.lower_below_z != null ? m.lower_below_z : '';
-  const q = new URLSearchParams({ map: state.map, type: state.type, side: $('#side').value, level: split === '' ? '' : $('#level').value, split, metric: $('#metric').value, player: $('#player').value, source: $('#source').value, min: $('#min').value });
+  const q = new URLSearchParams({ map: state.map, type: state.type, side: $('#side').value, level: split === '' ? '' : $('#level').value, split, metric: $('#metric').value, player: $('#player').value, source: $('#source').value, from: $('#date-from').value, to: $('#date-to').value, min: $('#min').value });
   state.data = await getJSON(`/api/clusters?${q}`);
   state.selected = null; state.lineup = null;
   $('#detail').hidden = true;
@@ -247,6 +256,24 @@ async function initAccount() {
   renderAccount();
 }
 
+let progressTimer = null;
+async function renderProgress(uid) {
+  clearTimeout(progressTimer);
+  const el = $('#progress'); if (!el) return;
+  const counts = {};
+  for (const status of ['pending', 'done', 'error']) {
+    const { count } = await SB.from('submissions').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('status', status);
+    counts[status] = count || 0;
+  }
+  const total = counts.pending + counts.done + counts.error;
+  if (!total) { el.innerHTML = ''; return; }
+  const pct = Math.round(((counts.done + counts.error) / total) * 100);
+  el.innerHTML = `<div class="progress-head"><b>Match uploads</b><span>${counts.done + counts.error} of ${total} · ${pct}%</span></div>
+    <div class="bar"><i class="ok" style="width:${(counts.done / total) * 100}%"></i><i class="bad" style="width:${(counts.error / total) * 100}%"></i></div>
+    <small>${counts.done} imported · ${counts.error} failed or expired · ${counts.pending} waiting${counts.pending ? ` (about ${Math.ceil(counts.pending / 30) * 30} min left)` : ''}</small>`;
+  if (counts.pending && !$('#account').hidden) progressTimer = setTimeout(() => renderProgress(uid), 30000);
+}
+
 const STEAM_CODES_URL = 'https://help.steampowered.com/en/wizard/HelpWithGameIssue/?appid=730&issueid=128';
 const STEAM_ACCOUNT_URL = 'https://store.steampowered.com/account/';
 
@@ -271,6 +298,12 @@ async function renderAccount() {
       <label>Most recently completed match token (we pull everything after it)
         <input id="lastcode" value="${esc(prof?.last_sharecode)}" placeholder="CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx" /></label>
       <button id="save-valve">Save Valve settings</button>
+      <div class="import-all">
+        <b>Import all my Valve matches</b>
+        <small>Paste the <b>oldest</b> share code you have (CS2 → Watch → Your Matches, bottom of the list). We queue every match from there to now. Valve deletes replays after about a month, so older ones will show as expired.</small>
+        <input id="backfill-code" placeholder="CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx" />
+        <button id="import-all" ${prof?.valve_backfill_from ? 'disabled' : ''}>${prof?.valve_backfill_from ? 'Import queued: starts within 30 min' : 'Import all'}</button>
+      </div>
       ${prof?.valve_error ? `<small class="err">${esc(prof.valve_error)}</small>` : ''}
     </details>
     ${prof?.steamid ? `<button id="mine">Show only my throws</button>` : ''}
@@ -278,6 +311,7 @@ async function renderAccount() {
       <input id="sub-val" placeholder="https://www.faceit.com/.../room/1-... or CSGO-xxxxx-..." /></label>
     <button id="submit-match">Add match</button>
     <p id="acct-msg" class="muted"></p>
+    <div id="progress"></div>
     <ul class="subs">${(subs || []).map((x) => `<li><span>${esc(x.value.slice(0, 42))}</span><b class="st-${esc(x.status)}">${esc(x.status)}</b>${x.error ? `<small>${esc(x.error)}</small>` : ''}</li>`).join('')}</ul>
     <button id="sign-out" class="ghost">Sign out</button>`;
   const scope = `account:${uid}`;
@@ -285,7 +319,7 @@ async function renderAccount() {
   if (location.search.includes('account')) $('#account').hidden = false;
   $('#save-nick').onclick = async () => {
     const { error } = await SB.from('profiles').upsert({ user_id: uid, faceit_nickname: $('#faceit-nick').value.trim() || null, updated_at: new Date().toISOString() });
-    $('#acct-msg').textContent = error ? error.message : 'Saved. New matches show up after the next sync (every few hours).';
+    $('#acct-msg').textContent = error ? error.message : 'Saved. New matches show up after the next sync (every 30 minutes).';
     if (!error) Drafts.clear(scope, ['faceit-nick']);
   };
   $('#save-valve').onclick = async () => {
@@ -293,9 +327,18 @@ async function renderAccount() {
     if (steamid && !/^7656\d{13}$/.test(steamid)) { $('#acct-msg').textContent = 'SteamID64 should be 17 digits starting with 7656.'; return; }
     if (code && !/^CSGO(-[A-Za-z0-9]{5}){5}$/.test(code)) { $('#acct-msg').textContent = 'That share code doesn\'t look right.'; return; }
     const { error } = await SB.from('profiles').upsert({ user_id: uid, steamid: steamid || null, steam_auth_code: auth || null, last_sharecode: code || null, updated_at: new Date().toISOString() });
-    $('#acct-msg').textContent = error ? error.message : 'Saved. New Premier matches get pulled every few hours.';
+    $('#acct-msg').textContent = error ? error.message : 'Saved. New Premier matches get pulled every 30 minutes.';
     if (!error) Drafts.clear(scope, ['steamid', 'authcode', 'lastcode']);
   };
+  $('#import-all').onclick = async () => {
+    const code = $('#backfill-code').value.trim();
+    if (!/^CSGO(-[A-Za-z0-9]{5}){5}$/.test(code)) { $('#acct-msg').textContent = 'Paste a share code like CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx.'; return; }
+    if (!$('#steamid').value.trim() || !$('#authcode').value.trim()) { $('#acct-msg').textContent = 'Save your SteamID64 and authentication code first.'; return; }
+    const { error } = await SB.from('profiles').upsert({ user_id: uid, steamid: $('#steamid').value.trim(), steam_auth_code: $('#authcode').value.trim(), valve_backfill_from: code, updated_at: new Date().toISOString() });
+    $('#acct-msg').textContent = error ? error.message : 'Queued. The next sync lists all your matches, then downloads them 30 at a time.';
+    if (!error) { Drafts.clear(scope, ['backfill-code']); renderAccount(); }
+  };
+  renderProgress(uid);
   $('#submit-match').onclick = async () => {
     const v = $('#sub-val').value.trim();
     const kind = /^CSGO-/.test(v) ? 'sharecode' : 'faceit_match';

@@ -41,7 +41,7 @@ function allNades(filter = {}) {
       if (filter.type && n.type !== filter.type) continue;
       if (filter.side && n.side !== filter.side) continue;
       if (filter.player && n.steamid !== filter.player) continue;
-      out.push(n);
+      out.push({ ...n, source: n.source ?? m.source, playedAt: m.playedAt || m.parsedAt });
     }
   }
   return out;

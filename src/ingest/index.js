@@ -15,7 +15,7 @@ async function ingestBuffer(buf, meta) {
   const res = extractDemo(buf, meta);
   const match = {
     matchId: meta.matchId, source: meta.source, map: res.map, rounds: res.rounds,
-    parsedAt: new Date().toISOString(), nades: res.nades,
+    parsedAt: new Date().toISOString(), playedAt: meta.playedAt || null, nades: res.nades,
   };
   await target.saveMatch(match, meta.submittedBy || null);
   if (target.invalidate) target.invalidate();
@@ -27,7 +27,7 @@ async function importLocal(dir, log = console.log) {
     const buf = demofile.readLocal(f);
     const id = `local-${crypto.createHash('sha1').update(buf.subarray(0, 1 << 20)).digest('hex').slice(0, 16)}`;
     if (await target.hasMatch(id)) { log(`skip ${path.basename(f)} (already imported)`); continue; }
-    const m = await ingestBuffer(buf, { matchId: id, source: 'local' });
+    const m = await ingestBuffer(buf, { matchId: id, source: 'local', playedAt: require('fs').statSync(f).mtime.toISOString() });
     log(`✓ ${path.basename(f)} → ${m.map}, ${m.nades.length} nades over ${m.rounds} rounds`);
   }
 }
@@ -47,7 +47,8 @@ async function importFaceitMatch(id, { submittedBy, log = console.log } = {}) {
   if (!d.demoUrls.length) throw new Error('FACEIT has no demo for this match (yet)');
   const signed = await faceit.signedDemoUrl(d.demoUrls[0], dlKey);
   const buf = demofile.decompress(await demofile.download(signed), d.demoUrls[0]);
-  const m = await ingestBuffer(buf, { matchId, source: 'faceit', submittedBy });
+  const playedAt = d.finishedAt ? new Date(d.finishedAt * 1000).toISOString() : null;
+  const m = await ingestBuffer(buf, { matchId, source: 'faceit', submittedBy, playedAt });
   log(`✓ FACEIT ${id} → ${m.map}, ${m.nades.length} nades`);
   return m;
 }
@@ -75,7 +76,8 @@ async function importShareCodes(codes, { submittedBy, log = console.log } = {}) 
     if (!r.url) { results.push({ code: r.shareCode, matchId, error: r.error || 'Replay expired or unavailable' }); continue; }
     try {
       const buf = demofile.decompress(await demofile.download(r.url), r.url);
-      const m = await ingestBuffer(buf, { matchId, source: 'valve', submittedBy });
+      const playedAt = r.matchtime ? new Date(r.matchtime * 1000).toISOString() : null;
+      const m = await ingestBuffer(buf, { matchId, source: 'valve', submittedBy, playedAt });
       log(`✓ MM ${r.shareCode} → ${m.map}, ${m.nades.length} nades`);
       results.push({ code: r.shareCode, matchId });
     } catch (e) {

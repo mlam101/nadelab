@@ -14,6 +14,8 @@ const history = require('./ingest/valve/history');
 const hasSteamBot = () => !!(process.env.STEAM_REFRESH_TOKEN || process.env.STEAM_USERNAME);
 
 const LIMIT = Number(process.env.NADELAB_MATCHES_PER_USER || 10);
+const PER_RUN = Number(process.env.NADELAB_SUBMISSIONS_PER_RUN || 30); // demos downloaded per run
+const MAX_BACKFILL = 1000;
 
 async function main() {
   if (!sb.enabled()) throw new Error('Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY');
@@ -34,25 +36,26 @@ async function main() {
     }
   }
 
-  // Valve auto-pull: walk each player's share-code history from where we last stopped
-  const valvePeople = people.filter((p) => p.steamid && p.steam_auth_code && p.last_sharecode);
-  if (valvePeople.length && (!process.env.STEAM_API_KEY || !hasSteamBot())) {
-    console.log('Valve auto-pull configured by players, but STEAM_API_KEY or the Steam bot login is missing');
+  // Valve: walk each player's share-code history and queue every new match as a submission.
+  // "Import all" (valve_backfill_from) starts from the oldest code the player gave us; otherwise
+  // we continue from where the last walk stopped. The queue below does the downloading.
+  const valvePeople = people.filter((p) => p.steamid && p.steam_auth_code && (p.valve_backfill_from || p.last_sharecode));
+  if (valvePeople.length && !process.env.STEAM_API_KEY) {
+    console.log('Players set up Valve auto-pull, but STEAM_API_KEY is missing');
   } else {
     for (const p of valvePeople) {
+      const backfill = p.valve_backfill_from?.trim();
       try {
-        const codes = await history.walkShareCodes({
-          key: process.env.STEAM_API_KEY, steamid: p.steamid, authCode: p.steam_auth_code.trim(), knownCode: p.last_sharecode.trim(),
-        }, LIMIT);
-        console.log(`${p.steamid}: ${codes.length} new share codes`);
-        if (!codes.length) { await sb.updateProfile(p.user_id, { valve_error: null }); continue; }
-        const results = await ingest.importShareCodes(codes, { submittedBy: p.user_id });
-        const failed = results.filter((r) => r.error);
-        // advance past expired/broken replays too, or they'd be retried forever
-        await sb.updateProfile(p.user_id, {
-          last_sharecode: codes[codes.length - 1],
-          valve_error: failed.length ? `${failed.length} of ${codes.length} matches failed: ${failed[0].error}`.slice(0, 300) : null,
-        });
+        const start = backfill || p.last_sharecode.trim();
+        const walked = await history.walkShareCodes({
+          key: process.env.STEAM_API_KEY, steamid: p.steamid, authCode: p.steam_auth_code.trim(), knownCode: start,
+        }, backfill ? MAX_BACKFILL : 200);
+        const codes = backfill ? [backfill, ...walked] : walked;
+        console.log(`${p.steamid}: ${codes.length} share codes to queue${backfill ? ' (import all)' : ''}`);
+        await sb.queueShareCodes(p.user_id, codes);
+        const patch = { valve_error: null, valve_backfill_from: null };
+        if (codes.length) patch.last_sharecode = codes[codes.length - 1];
+        await sb.updateProfile(p.user_id, patch);
       } catch (e) {
         console.log(`✗ Valve ${p.steamid}: ${e.message}`);
         await sb.updateProfile(p.user_id, { valve_error: e.message.slice(0, 300) }).catch(() => {});
@@ -60,7 +63,7 @@ async function main() {
     }
   }
 
-  const subs = await sb.pendingSubmissions();
+  const subs = await sb.pendingSubmissions(PER_RUN);
   console.log(`${subs.length} pending submissions`);
   const codes = [];
   for (const s of subs) {
@@ -85,7 +88,7 @@ async function main() {
       const results = await ingest.importShareCodes(codes.map((s) => s.value.trim()));
       for (const s of codes) {
         const r = results.find((x) => x.code === s.value.trim()) || {};
-        await sb.finishSubmission(s.id, r.error ? { status: 'error', error: r.error.slice(0, 300) } : { status: 'done', match_id: r.matchId });
+        await sb.finishSubmission(s.id, r.error ? { status: 'error', error: r.error.slice(0, 300), updated_at: new Date().toISOString() } : { status: 'done', match_id: r.matchId, updated_at: new Date().toISOString() });
       }
     }
   }

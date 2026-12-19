@@ -35,23 +35,29 @@ function toRow(n, match) {
     from_x: n.throwFrom?.x, from_y: n.throwFrom?.y, from_z: n.throwFrom?.z,
     land_x: n.land?.x, land_y: n.land?.y, land_z: n.land?.z,
     path: (n.path || []).map((p) => p.map((v) => Math.round(v))), stats: n.stats,
+    played_at: match.playedAt || match.parsedAt,
   };
 }
 
 async function saveMatch(match, submittedBy = null) {
   await rest('matches?on_conflict=id', {
     method: 'POST', prefer: 'resolution=merge-duplicates',
-    body: [{ id: match.matchId, source: match.source, map: match.map, rounds: match.rounds, parsed_at: match.parsedAt, submitted_by: submittedBy }],
+    body: [{ id: match.matchId, source: match.source, map: match.map, rounds: match.rounds, parsed_at: match.parsedAt, played_at: match.playedAt || match.parsedAt, submitted_by: submittedBy }],
   });
   await rest(`nades?match_id=eq.${encodeURIComponent(match.matchId)}`, { method: 'DELETE' });
   const rows = match.nades.map((n) => toRow(n, match));
   for (let i = 0; i < rows.length; i += 500) await rest('nades', { method: 'POST', body: rows.slice(i, i + 500) });
 }
 
-const profiles = () => rest('profiles?select=user_id,faceit_nickname,steamid,steam_auth_code,last_sharecode&track=eq.true');
+const profiles = () => rest('profiles?select=user_id,faceit_nickname,steamid,steam_auth_code,last_sharecode,valve_backfill_from&track=eq.true');
 const updateProfile = (userId, patch) => rest(`profiles?user_id=eq.${userId}`, { method: 'PATCH', body: patch });
 const setProfileSteamId = (userId, steamid) => updateProfile(userId, { steamid });
-const pendingSubmissions = () => rest('submissions?select=*&status=eq.pending&order=created_at.asc&limit=50');
+const pendingSubmissions = (limit = 50) => rest(`submissions?select=*&status=eq.pending&order=created_at.asc&limit=${limit}`);
+/** Queue share codes for a user; codes already queued are left alone. */
+const queueShareCodes = (userId, codes) => codes.length && rest('submissions?on_conflict=kind,value', {
+  method: 'POST', prefer: 'resolution=ignore-duplicates',
+  body: codes.map((value) => ({ user_id: userId, kind: 'sharecode', value, source: 'auto' })),
+});
 const finishSubmission = (id, patch) => rest(`submissions?id=eq.${id}`, { method: 'PATCH', body: patch });
 
-module.exports = { enabled, hasMatch, saveMatch, profiles, updateProfile, setProfileSteamId, pendingSubmissions, finishSubmission, toRow };
+module.exports = { enabled, hasMatch, saveMatch, profiles, updateProfile, setProfileSteamId, pendingSubmissions, queueShareCodes, finishSubmission, toRow };

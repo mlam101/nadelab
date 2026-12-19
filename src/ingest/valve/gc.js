@@ -59,7 +59,7 @@ async function replayUrls(shareCodes) {
     for (const code of shareCodes) {
       try {
         const r = await requestReplayUrl(csgo, code);
-        out.push({ shareCode: code, matchId: decodeShareCode(code).matchId, url: r?.url || null });
+        out.push({ shareCode: code, matchId: decodeShareCode(code).matchId, url: r?.url || null, matchtime: r?.matchtime || null });
       } catch (e) {
         out.push({ shareCode: code, matchId: decodeShareCode(code).matchId, url: null, error: e.message });
       }
