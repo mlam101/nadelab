@@ -285,6 +285,9 @@ function drawPath(m, n, color, alpha) {
 // "All throws": every landing as a dot, CT blue and T yellow, no clustering
 function drawAll(m) {
   const nades = state.data.nades || [];
+  // every throw's flight path, faint so the landings stay readable; the picked one stands out
+  const pathAlpha = state.nade ? 0.06 : Math.max(0.08, Math.min(0.35, 40 / Math.max(1, nades.length)));
+  for (const n of nades) if (n !== state.nade) drawPath(m, n, sideColor(n.side), pathAlpha);
   for (const n of nades) {
     ctx.globalAlpha = state.nade && state.nade !== n ? 0.3 : 0.8;
     circle(toPx(m, n.land), 3.5, sideColor(n.side), 'rgba(0,0,0,.6)');
