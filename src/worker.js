@@ -74,6 +74,7 @@ async function main() {
         await ingest.importFaceitMatch(id, { submittedBy: s.user_id });
         await sb.finishSubmission(s.id, { status: 'done', match_id: `faceit-${id}` });
       } catch (e) {
+        console.log(`✗ submission ${s.id} (${s.value}): ${e.message}`);
         await sb.finishSubmission(s.id, { status: 'error', error: e.message.slice(0, 300) });
       }
     } else if (s.kind === 'sharecode') {
