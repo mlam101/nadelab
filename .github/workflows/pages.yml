@@ -48,6 +48,7 @@ jobs:
           git -c user.name="nadelab-bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "data: new matches"
           git push
 
+      - run: node scripts/fetch-radars.js
       - run: node scripts/build-static.js
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}

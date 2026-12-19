@@ -24,6 +24,7 @@ function mapsPayload() {
   return Object.entries(MAPS).filter(([k]) => !k.startsWith('_')).map(([id, cfg]) => ({
     id, ...cfg, ...(counts[id] || { matches: 0, nades: 0 }),
     hasRadar: fs.existsSync(path.join(WEB, 'radars', `${id}.png`)),
+    hasLower: fs.existsSync(path.join(WEB, 'radars', `${id}_lower.png`)),
   }));
 }
 

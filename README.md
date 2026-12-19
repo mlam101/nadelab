@@ -4,6 +4,10 @@ Every grenade from your tracked CS2 matches (FACEIT and Valve Premier/competitiv
 
 Anti-strat is next: the same clusters, filtered to an opponent's roster, become "what this team throws, when, and how often".
 
+## Radar images
+
+`npm run radars` downloads the radar PNGs (and the lower levels of Nuke and Vertigo) from [2mlml/cs2-radar-images](https://github.com/2mlml/cs2-radar-images) into `web/radars/`. The Pages build does this automatically. They're Valve art, so they stay out of git.
+
 ## Quick start
 
 ```bash

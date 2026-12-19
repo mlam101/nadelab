@@ -68,6 +68,7 @@ async function init() {
   $('#maps').onclick = (e) => { const b = e.target.closest('button'); if (b) selectMap(b.dataset.map); };
   $('#types').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; state.type = b.dataset.type; fillMetrics(); load(); };
   for (const id of ['side', 'metric', 'player', 'source', 'min']) $(`#${id}`).onchange = load;
+  $('#level').onchange = () => { loadRadar(); load(); };
   $('#close').onclick = () => select(null);
   canvas.onclick = onClick;
   canvas.onmousemove = onHover;
@@ -89,19 +90,28 @@ function fillMetrics() {
 async function selectMap(id) {
   state.map = id;
   document.querySelectorAll('#maps button').forEach((b) => b.classList.toggle('on', b.dataset.map === id));
-  state.radar = null;
-  if (cfg().hasRadar) {
-    const img = new Image();
-    img.onload = () => { state.radar = img; draw(); };
-    img.src = `${STATIC ? '' : '/'}radars/${id}.png`;
-  }
+  const multi = cfg().lower_below_z != null;
+  $('#level-wrap').hidden = !multi;
+  if (!multi) $('#level').value = 'upper';
+  loadRadar();
   const players = await getJSON(`/api/players?map=${id}&type=${state.type}`);
   $('#player').innerHTML = '<option value="">Everyone</option>' + players.map((p) => `<option value="${esc(p.steamid)}">${esc(p.name || p.steamid)} (${p.nades})</option>`).join('');
   load();
 }
 
+function loadRadar() {
+  const m = cfg(), lower = m.lower_below_z != null && $('#level').value === 'lower';
+  state.radar = null;
+  if (lower ? m.hasLower : m.hasRadar) {
+    const img = new Image();
+    img.onload = () => { state.radar = img; draw(); };
+    img.src = `${STATIC ? '' : '/'}radars/${state.map}${lower ? '_lower' : ''}.png`;
+  }
+}
+
 async function load() {
-  const q = new URLSearchParams({ map: state.map, type: state.type, side: $('#side').value, metric: $('#metric').value, player: $('#player').value, source: $('#source').value, min: $('#min').value });
+  const m = cfg(), split = m && m.lower_below_z != null ? m.lower_below_z : '';
+  const q = new URLSearchParams({ map: state.map, type: state.type, side: $('#side').value, level: split === '' ? '' : $('#level').value, split, metric: $('#metric').value, player: $('#player').value, source: $('#source').value, min: $('#min').value });
   state.data = await getJSON(`/api/clusters?${q}`);
   state.selected = null; state.lineup = null;
   $('#detail').hidden = true;
@@ -156,7 +166,7 @@ function drawGrid() {
   ctx.strokeStyle = '#1d242d'; ctx.lineWidth = 1;
   for (let i = 0; i <= 1024; i += 64) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 1024); ctx.moveTo(0, i); ctx.lineTo(1024, i); ctx.stroke(); }
   ctx.fillStyle = '#3a4350'; ctx.font = '16px system-ui';
-  ctx.fillText(`Drop ${state.map}.png into web/radars/ for the radar image`, 20, 1004);
+  ctx.fillText('Radar image missing. Run npm run radars', 20, 1004);
 }
 
 function circle(p, r, fill, stroke) {
@@ -224,26 +234,25 @@ function onHover(e) {
 // ---------- accounts (Supabase only) ----------
 async function initAccount() {
   $('#account-btn').hidden = false;
-  $('#account-btn').onclick = () => { $('#account').hidden = !$('#account').hidden; };
+  $('#account-btn').onclick = async (e) => {
+    const { data: { session } } = await SB.auth.getSession();
+    if (!session) return; // plain link to signin.html
+    e.preventDefault();
+    $('#account').hidden = !$('#account').hidden;
+  };
   $('#account-close').onclick = () => { $('#account').hidden = true; };
   SB.auth.onAuthStateChange(() => renderAccount());
   renderAccount();
 }
 
+const STEAM_CODES_URL = 'https://help.steampowered.com/en/wizard/HelpWithGameIssue/?appid=730&issueid=128';
+const STEAM_ACCOUNT_URL = 'https://store.steampowered.com/account/';
+
 async function renderAccount() {
   const { data: { session } } = await SB.auth.getSession();
   const body = $('#account-body');
   $('#account-btn').textContent = session ? 'My account' : 'Sign in';
-  if (!session) {
-    body.innerHTML = `<p class="muted">Sign in with your email. We'll send a link, no password.</p>
-      <input id="email" type="email" placeholder="you@example.com" />
-      <button id="send-link">Email me a sign-in link</button><p id="acct-msg" class="muted"></p>`;
-    $('#send-link').onclick = async () => {
-      const { error } = await SB.auth.signInWithOtp({ email: $('#email').value.trim(), options: { emailRedirectTo: location.origin + location.pathname } });
-      $('#acct-msg').textContent = error ? error.message : 'Check your inbox for the link.';
-    };
-    return;
-  }
+  if (!session) { $('#account').hidden = true; body.innerHTML = ''; return; }
   const uid = session.user.id;
   const { data: prof } = await SB.from('profiles').select('*').eq('user_id', uid).maybeSingle();
   const { data: subs } = await SB.from('submissions').select('*').order('created_at', { ascending: false }).limit(20);
@@ -252,11 +261,12 @@ async function renderAccount() {
       <input id="faceit-nick" value="${esc(prof?.faceit_nickname)}" placeholder="nickname" /></label>
     <button id="save-nick">Save</button>
     <details ${prof?.steam_auth_code ? '' : 'open'}><summary>Premier / competitive auto-pull</summary>
-      <label>SteamID64 <input id="steamid" value="${esc(prof?.steamid)}" placeholder="7656119…" /></label>
-      <label>Match history auth code
-        <input id="authcode" value="${esc(prof?.steam_auth_code)}" placeholder="XXXX-XXXXX-XXXX" />
-        <small>help.steampowered.com → Games → CS2 → "Access to your match history"</small></label>
-      <label>Your most recent share code (we pull everything after it)
+      <p class="muted">Both codes are on <a href="${STEAM_CODES_URL}" target="_blank" rel="noopener">Steam's CS2 match history page</a>. Click "Create Authentication Code" if none shows, then copy it and "Your most recently completed match token".</p>
+      <label>SteamID64 <input id="steamid" value="${esc(prof?.steamid)}" placeholder="7656119…" />
+        <small>Shown at the top of your <a href="${STEAM_ACCOUNT_URL}" target="_blank" rel="noopener">Steam account page</a></small></label>
+      <label>Authentication code
+        <input id="authcode" value="${esc(prof?.steam_auth_code)}" placeholder="XXXX-XXXXX-XXXX" /></label>
+      <label>Most recently completed match token (we pull everything after it)
         <input id="lastcode" value="${esc(prof?.last_sharecode)}" placeholder="CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx" /></label>
       <button id="save-valve">Save Valve settings</button>
       ${prof?.valve_error ? `<small class="err">${esc(prof.valve_error)}</small>` : ''}

@@ -10,7 +10,7 @@
   <header>
     <h1>nade<span>lab</span></h1>
     <nav id="maps"></nav>
-    <button id="account-btn" hidden>Sign in</button>
+    <a id="account-btn" class="btn" href="signin.html" hidden>Sign in</a>
   </header>
   <div id="account" hidden>
     <button id="account-close" aria-label="Close">×</button>
@@ -28,6 +28,9 @@
       </section>
       <label>Side
         <select id="side"><option value="">Both</option><option value="T">T</option><option value="CT">CT</option></select>
+      </label>
+      <label id="level-wrap" hidden>Level
+        <select id="level"><option value="upper">Upper</option><option value="lower">Lower</option></select>
       </label>
       <label>Rank by <select id="metric"></select></label>
       <label>Player <select id="player"><option value="">Everyone</option></select></label>

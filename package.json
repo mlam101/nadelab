@@ -12,6 +12,7 @@
     "faceit": "node src/cli.js faceit",
     "valve": "node src/cli.js valve",
     "sample": "node scripts/seed-sample.js",
+    "radars": "node scripts/fetch-radars.js",
     "build": "node scripts/build-static.js",
     "test": "node --test test/*.test.js"
   },

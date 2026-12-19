@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sign in · nadelab</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="auth-page">
+  <header>
+    <h1><a href="./">nade<span>lab</span></a></h1>
+  </header>
+  <main class="auth">
+    <div class="auth-card">
+      <nav class="tabs" id="auth-tabs">
+        <button data-mode="signin" class="on">Sign in</button>
+        <button data-mode="signup">Create account</button>
+      </nav>
+      <h2 id="auth-title">Sign in</h2>
+      <form id="auth-form">
+        <label id="email-wrap">Email <input id="email" type="email" autocomplete="email" required /></label>
+        <label id="pw-wrap">Password <input id="password" type="password" autocomplete="current-password" minlength="8" required /></label>
+        <label id="pw2-wrap" hidden>Confirm password <input id="password2" type="password" autocomplete="new-password" minlength="8" /></label>
+        <button type="submit" id="auth-submit">Sign in</button>
+      </form>
+      <button id="forgot" class="ghost">Forgot password?</button>
+      <p id="auth-msg" class="muted"></p>
+      <p class="muted small"><a href="./">← Back to the map</a></p>
+    </div>
+  </main>
+  <script src="signin.js"></script>
+</body>
+</html>

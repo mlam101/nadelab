@@ -11,13 +11,15 @@ const slim = (n) => ({ type: n.type, side: n.side, name: n.name, steamid: n.stea
 function filterNades(nades, f) {
   return nades.filter((n) =>
     (!f.type || n.type === f.type) && (!f.side || n.side === f.side) &&
-    (!f.player || n.steamid === f.player) && (!f.source || n.source === f.source));
+    (!f.player || n.steamid === f.player) && (!f.source || n.source === f.source) &&
+    (!f.level || f.split == null || isNaN(f.split) || ((n.land?.z ?? Infinity) < f.split) === (f.level === 'lower')));
 }
 
 /** @param q URLSearchParams-like with get() */
 function clustersPayload(mapNades, q) {
   const type = q.get('type') || 'flash';
-  const nades = filterNades(mapNades, { type, side: q.get('side'), player: q.get('player'), source: q.get('source') });
+  const nades = filterNades(mapNades, { type, side: q.get('side'), player: q.get('player'), source: q.get('source'),
+    level: q.get('level'), split: q.get('split') === null || q.get('split') === '' ? null : Number(q.get('split')) });
   const clusters = clusterNades(nades, type, { minPts: Number(q.get('min') || 3) });
   const ranked = rankClusters(clusters, nades, type, q.get('metric'));
   return {

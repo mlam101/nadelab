@@ -64,7 +64,7 @@ for (const [id, cfg] of Object.entries(MAPS)) {
   }));
   const matches = new Set(nades.map((n) => n.matchId)).size;
   if (nades.length) fs.writeFileSync(path.join(DIST, 'data', `${id}.json`), JSON.stringify(nades));
-  maps.push({ id, ...cfg, matches, nades: nades.length, hasRadar: fs.existsSync(path.join(ROOT, 'web', 'radars', `${id}.png`)) });
+  maps.push({ id, ...cfg, matches, nades: nades.length, hasRadar: fs.existsSync(path.join(ROOT, 'web', 'radars', `${id}.png`)), hasLower: fs.existsSync(path.join(ROOT, 'web', 'radars', `${id}_lower.png`)) });
 }
 fs.writeFileSync(path.join(DIST, 'data', 'maps.json'), JSON.stringify(maps));
 fs.writeFileSync(path.join(DIST, 'data', 'meta.json'), JSON.stringify({ sample, builtAt: new Date().toISOString() }));
@@ -81,8 +81,13 @@ if (sbAnon.startsWith('sb_secret_') || jwtRole(sbAnon) === 'service_role') {
 fs.writeFileSync(path.join(DIST, 'config.js'), `window.NADELAB_CONFIG = ${JSON.stringify({ supabaseUrl: sbUrl, supabaseAnonKey: sbAnon })};\n`);
 
 // load supabase-js (when configured), config and lib.js before app.js
-const html = path.join(DIST, 'index.html');
-const tags = [sbUrl ? '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>' : '', '<script src="config.js"></script>', '<script src="lib.js"></script>', '<script src="app.js"></script>'].filter(Boolean).join('\n  ');
-fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace('<script src="app.js"></script>', tags));
+const sbTag = sbUrl ? '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>' : '';
+const inject = (file, main, extra = []) => {
+  const html = path.join(DIST, file);
+  const tags = [sbTag, '<script src="config.js"></script>', ...extra, `<script src="${main}"></script>`].filter(Boolean).join('\n  ');
+  fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace(`<script src="${main}"></script>`, tags));
+};
+inject('index.html', 'app.js', ['<script src="lib.js"></script>']);
+inject('signin.html', 'signin.js');
 fs.writeFileSync(path.join(DIST, '.nojekyll'), '');
 console.log(`Built dist/ (${sbUrl ? 'Supabase mode; ' : ''}${sample ? 'SAMPLE data' : 'real data'}): ${maps.filter((m) => m.nades).map((m) => `${m.id} ${m.nades}`).join(', ')}`);
