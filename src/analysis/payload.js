@@ -41,7 +41,7 @@ function clustersPayload(mapNades, q) {
   return {
     map: q.get('map'), type, total: nades.length, flash: flashSummary(nades),
     sides: { CT: nades.filter((n) => n.side === 'CT').length, T: nades.filter((n) => n.side === 'T').length },
-    nades: q.get('view') === 'all' ? nades.map(slim) : undefined, metric: ranked.metric, metricLabel: ranked.label, mapAverage: ranked.prior,
+    nades: q.get('view') === 'all' ? nades.map(slim) : undefined, metric: ranked.metric, metricLabel: ranked.label, rated: ranked.rated, mapAverage: ranked.prior,
     clusters: ranked.clusters.map((c) => ({
       id: c.id, rank: c.rank, color: c.color, score: c.score, raw: c.raw, samples: c.samples, land: c.land,
       flash: flashSummary(c.members || c.lineups.flatMap((l) => l.members)),

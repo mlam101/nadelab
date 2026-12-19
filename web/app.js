@@ -149,7 +149,7 @@ async function load() {
   const q = new URLSearchParams({ view: view(), map: state.map, type: state.type, side: $('#side').value, level: split === '' ? '' : $('#level').value, split, metric: $('#metric').value, player: $('#player').value, source: $('#source').value, from: $('#date-from').value, to: $('#date-to').value, min: $('#min').value });
   state.data = await getJSON(`/api/clusters?${q}`);
   state.selected = null; state.lineup = null; state.nade = null;
-  $('#legend-spots').hidden = view() === 'all';
+  $('#legend-spots').hidden = view() === 'all' || state.data.rated === false;
   $('#legend-sides').hidden = view() !== 'all';
   renderRanking();
   renderDetail(null);

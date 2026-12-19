@@ -55,3 +55,13 @@ test('uploaded files must be CS2 demos', async () => {
   await assert.rejects(ingest.importUploaded(zlib.gzipSync(Buffer.from('hello world')), { name: 'x.dem' }), /Not a CS2 demo/);
   ingest.useStore(require('../src/store/store'));
 });
+
+test('smokes and one-off throws are gray', () => {
+  const { rankClusters, GRAY } = require('../src/analysis/score');
+  const mk = (misc) => ({ members: [{ stats: { enemiesFlashed: 1 } }], lineups: [{ members: [{ stats: {} }], misc }] });
+  const smoke = rankClusters([mk(false), mk(false)], [], 'smoke');
+  assert.ok(smoke.clusters.every((c) => c.color === GRAY && c.lineups[0].color === GRAY));
+  const flash = rankClusters([mk(true), mk(false)], [], 'flash');
+  assert.ok(flash.clusters.every((c) => c.color !== GRAY));
+  assert.equal(flash.clusters.flatMap((c) => c.lineups).filter((l) => l.misc)[0].color, GRAY);
+});

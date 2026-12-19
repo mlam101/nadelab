@@ -25,6 +25,7 @@ const METRICS = {
 };
 
 const DEFAULT_METRIC = { flash: 'netFlash', he: 'damage', molotov: 'damage', smoke: 'usage' };
+const GRAY = '#8a929c';
 const PRIOR_WEIGHT = 10; // ~10 throws before a spot is judged mostly on its own results
 
 function metricFor(type, metric) {
@@ -61,14 +62,16 @@ function rankClusters(clusters, allNades, type, metric) {
   clusters.forEach((c, i) => {
     c.rank = i + 1;
     c.percentile = n > 1 ? 1 - i / (n - 1) : 1;
-    c.color = colorFor(c.percentile);
+    c.color = m.sumOnly ? GRAY : colorFor(c.percentile);
   });
-  // lineups get coloured against all lineups of this type on the map
-  const allLineups = clusters.flatMap((c) => c.lineups).sort((a, b) => b.score - a.score);
-  allLineups.forEach((l, i) => { l.color = colorFor(allLineups.length > 1 ? 1 - i / (allLineups.length - 1) : 1); });
-  return { metric: m.key, label: m.label, prior: round2(prior), clusters };
+  // lineups get coloured against all lineups of this type on the map; one-off throws
+  // (not part of any lineup) and types with no effectiveness measure (smokes) stay gray
+  const allLineups = clusters.flatMap((c) => c.lineups).filter((l) => !l.misc).sort((a, b) => b.score - a.score);
+  allLineups.forEach((l, i) => { l.color = m.sumOnly ? GRAY : colorFor(allLineups.length > 1 ? 1 - i / (allLineups.length - 1) : 1); });
+  for (const c of clusters) for (const l of c.lineups) if (l.misc) l.color = GRAY;
+  return { metric: m.key, label: m.label, prior: round2(prior), rated: !m.sumOnly, clusters };
 }
 
 const round2 = (v) => Math.round(v * 100) / 100;
 
-module.exports = { METRICS, DEFAULT_METRIC, rankClusters, colorFor, metricFor };
+module.exports = { GRAY, METRICS, DEFAULT_METRIC, rankClusters, colorFor, metricFor };
