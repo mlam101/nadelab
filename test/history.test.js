@@ -29,3 +29,11 @@ test('throws a clear error when the first lookup is throttled', async () => {
   mockFetch([[429]]);
   await assert.rejects(history.walkShareCodes(opts, 10), /rate-limiting/);
 });
+
+test('refresh token must be a desktop (client) token', () => {
+  const { checkRefreshToken } = require('../src/ingest/valve/gc');
+  const tok = (aud) => `x.${Buffer.from(JSON.stringify({ aud, exp: 4102444800 })).toString('base64url')}.y`;
+  assert.doesNotThrow(() => checkRefreshToken(tok(['client', 'web'])));
+  assert.throws(() => checkRefreshToken(tok(['web'])), /desktop/);
+  assert.throws(() => checkRefreshToken('nope'), /not a Steam refresh token/);
+});

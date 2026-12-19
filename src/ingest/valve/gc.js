@@ -19,7 +19,17 @@ function loadDeps() {
   }
 }
 
+/** Throws a clear error when the refresh token was made for the wrong Steam platform. */
+function checkRefreshToken(token) {
+  let payload;
+  try { payload = JSON.parse(Buffer.from(token.trim().split('.')[1], 'base64url').toString()); } catch { throw new Error('STEAM_REFRESH_TOKEN is not a Steam refresh token (expected a JWT starting with eyA...)'); }
+  const aud = [].concat(payload.aud || []);
+  if (!aud.includes('client')) throw new Error(`STEAM_REFRESH_TOKEN was made for "${aud.join(', ')}"; create it with platform "desktop"`);
+  if (payload.exp && payload.exp * 1000 < Date.now()) throw new Error('STEAM_REFRESH_TOKEN has expired; create a new one');
+}
+
 async function withGC(fn) {
+  if (process.env.STEAM_REFRESH_TOKEN) checkRefreshToken(process.env.STEAM_REFRESH_TOKEN);
   const { SteamUser, GlobalOffensive } = loadDeps();
   const user = new SteamUser();
   const csgo = new GlobalOffensive(user);
@@ -28,7 +38,7 @@ async function withGC(fn) {
     user.once('error', reject);
     setTimeout(() => reject(new Error('Timed out connecting to the CS2 GC')), 60000);
   });
-  if (process.env.STEAM_REFRESH_TOKEN) user.logOn({ refreshToken: process.env.STEAM_REFRESH_TOKEN });
+  if (process.env.STEAM_REFRESH_TOKEN) user.logOn({ refreshToken: process.env.STEAM_REFRESH_TOKEN.trim() });
   else user.logOn({ accountName: process.env.STEAM_USERNAME, password: process.env.STEAM_PASSWORD });
   user.once('loggedOn', () => user.gamesPlayed([730]));
   try {
@@ -68,4 +78,4 @@ async function replayUrls(shareCodes) {
   });
 }
 
-module.exports = { replayUrls };
+module.exports = { checkRefreshToken, replayUrls };

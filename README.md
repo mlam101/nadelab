@@ -109,3 +109,16 @@ Score = `(n·mean + 10·mapAvg) / (n + 10)`.
 - Secret `SUPABASE_ACCESS_TOKEN`: a personal access token from supabase.com/dashboard/account/tokens.
 - Optional secret `NADELAB_DISPATCH_TOKEN`: a fine-grained GitHub token for this repo with **Actions: read and write**. Without it, `kick-sync` does nothing and the 30-minute schedule picks up queued matches.
 - `STEAM_API_KEY` (already used by the worker), which shows Steam names.
+
+## Steam bot token (STEAM_REFRESH_TOKEN)
+
+Valve share codes are turned into replay downloads by a spare Steam account that talks to the CS2 game coordinator. It needs a **desktop** refresh token. One way to make it is [steam-auth-server](https://github.com/Sadzurami/steam-auth-server), run on your own computer:
+
+```bash
+docker run --rm -p 3000:3000 ghcr.io/sadzurami/steam-auth-server:latest
+curl -s -X POST http://localhost:3000/create/refresh-token \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"SPARE_ACCOUNT","password":"PASSWORD","platform":"desktop","guardCode":"CODE"}'
+```
+
+The response is the token, starting with `eyA`. Save it as the `STEAM_REFRESH_TOKEN` Actions secret. It lasts about 200 days. Use a spare account that has CS2 in its library, not your main one: the bot logging in would kick your main account out of a game.
