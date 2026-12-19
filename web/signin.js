@@ -19,6 +19,8 @@ function setMode(m) {
   $('#pw2-wrap').hidden = m === 'signin';
   $('#password').autocomplete = m === 'signin' ? 'current-password' : 'new-password';
   $('#forgot').hidden = m !== 'signin';
+  $('#password2').required = m !== 'signin';
+  if (m === 'signin') $('#password2').value = '';
   msg('');
 }
 
@@ -55,9 +57,12 @@ async function forgot() {
 
 if (!SB) {
   msg('Accounts aren\'t set up on this copy of nadelab.', true);
-  $('#auth-form').hidden = true; $('#forgot').hidden = true; $('#auth-tabs').hidden = true;
+  $('#auth-form').hidden = true; $('#forgot').hidden = true; $('#auth-tabs').hidden = true; $('#steam-btn').hidden = true;
 } else {
   document.querySelectorAll('#auth-tabs button').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+  $('#steam-btn').href = `${CFG.supabaseUrl.replace(/\/$/, '')}/functions/v1/steam-auth`;
+  const steamErr = location.hash.match(/steam_error=([^&]+)/);
+  if (steamErr) msg(decodeURIComponent(steamErr[1]), true);
   $('#auth-form').onsubmit = submit;
   Drafts.bind($('#auth-form'), 'signin');
   $('#forgot').onclick = forgot;

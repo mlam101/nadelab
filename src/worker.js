@@ -94,4 +94,8 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error(e.message); process.exit(1); });
+main().catch((e) => {
+  console.error(e.message);
+  if (/42703|does not exist/.test(e.message)) console.error('::error::The database is missing a column. Run supabase/schema.sql again in the Supabase SQL editor.');
+  process.exit(1);
+});

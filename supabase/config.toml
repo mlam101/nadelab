@@ -1,0 +1,6 @@
+# Only the function settings matter here; deploy with .github/workflows/functions.yml
+[functions.steam-auth]
+verify_jwt = false
+
+[functions.kick-sync]
+verify_jwt = true

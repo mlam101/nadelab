@@ -256,6 +256,9 @@ async function initAccount() {
   renderAccount();
 }
 
+// Ask the backend to start a sync now instead of waiting for the schedule (best effort)
+function kickSync() { SB.functions.invoke('kick-sync', { body: {} }).catch(() => {}); }
+
 let progressTimer = null;
 async function renderProgress(uid) {
   clearTimeout(progressTimer);
@@ -270,7 +273,7 @@ async function renderProgress(uid) {
   const pct = Math.round(((counts.done + counts.error) / total) * 100);
   el.innerHTML = `<div class="progress-head"><b>Match uploads</b><span>${counts.done + counts.error} of ${total} · ${pct}%</span></div>
     <div class="bar"><i class="ok" style="width:${(counts.done / total) * 100}%"></i><i class="bad" style="width:${(counts.error / total) * 100}%"></i></div>
-    <small>${counts.done} imported · ${counts.error} failed or expired · ${counts.pending} waiting${counts.pending ? ` (about ${Math.ceil(counts.pending / 30) * 30} min left)` : ''}</small>`;
+    <small>${counts.done} imported · ${counts.error} failed or expired · ${counts.pending} waiting</small>`;
   if (counts.pending && !$('#account').hidden) progressTimer = setTimeout(() => renderProgress(uid), 30000);
 }
 
@@ -285,7 +288,9 @@ async function renderAccount() {
   const uid = session.user.id;
   const { data: prof } = await SB.from('profiles').select('*').eq('user_id', uid).maybeSingle();
   const { data: subs } = await SB.from('submissions').select('*').order('created_at', { ascending: false }).limit(20);
-  body.innerHTML = `<p class="muted">Signed in as ${esc(session.user.email)}</p>
+  const meta = session.user.user_metadata || {};
+  const who = meta.provider === 'steam' ? `Steam${meta.name ? `: ${esc(meta.name)}` : ''} (${esc(meta.steamid)})` : esc(session.user.email);
+  body.innerHTML = `<p class="muted">Signed in as ${who}</p>
     <label>FACEIT nickname (your matches get pulled automatically)
       <input id="faceit-nick" value="${esc(prof?.faceit_nickname)}" placeholder="nickname" /></label>
     <button id="save-nick">Save</button>
@@ -336,7 +341,7 @@ async function renderAccount() {
     if (!$('#steamid').value.trim() || !$('#authcode').value.trim()) { $('#acct-msg').textContent = 'Save your SteamID64 and authentication code first.'; return; }
     const { error } = await SB.from('profiles').upsert({ user_id: uid, steamid: $('#steamid').value.trim(), steam_auth_code: $('#authcode').value.trim(), valve_backfill_from: code, updated_at: new Date().toISOString() });
     $('#acct-msg').textContent = error ? error.message : 'Queued. The next sync lists all your matches, then downloads them 30 at a time.';
-    if (!error) { Drafts.clear(scope, ['backfill-code']); renderAccount(); }
+    if (!error) { Drafts.clear(scope, ['backfill-code']); kickSync(); renderAccount(); }
   };
   renderProgress(uid);
   $('#submit-match').onclick = async () => {
@@ -344,7 +349,7 @@ async function renderAccount() {
     const kind = /^CSGO-/.test(v) ? 'sharecode' : 'faceit_match';
     const { error } = await SB.from('submissions').insert({ kind, value: v });
     $('#acct-msg').textContent = error ? (error.code === '23505' ? 'That match is already queued.' : error.message) : 'Queued.';
-    if (!error) { Drafts.clear(scope, ['sub-val']); renderAccount(); }
+    if (!error) { Drafts.clear(scope, ['sub-val']); kickSync(); renderAccount(); }
   };
   if ($('#mine')) $('#mine').onclick = () => { $('#player').value = prof.steamid; load(); $('#account').hidden = true; };
   $('#sign-out').onclick = () => { Drafts.clear(scope); SB.auth.signOut(); };

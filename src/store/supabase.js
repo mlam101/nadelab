@@ -49,7 +49,7 @@ async function saveMatch(match, submittedBy = null) {
   for (let i = 0; i < rows.length; i += 500) await rest('nades', { method: 'POST', body: rows.slice(i, i + 500) });
 }
 
-const profiles = () => rest('profiles?select=user_id,faceit_nickname,steamid,steam_auth_code,last_sharecode,valve_backfill_from&track=eq.true');
+const profiles = () => rest('profiles?select=*&track=eq.true');
 const updateProfile = (userId, patch) => rest(`profiles?user_id=eq.${userId}`, { method: 'PATCH', body: patch });
 const setProfileSteamId = (userId, steamid) => updateProfile(userId, { steamid });
 const pendingSubmissions = (limit = 50) => rest(`submissions?select=*&status=eq.pending&order=created_at.asc&limit=${limit}`);

@@ -100,3 +100,12 @@ Score = `(n·mean + 10·mapAvg) / (n + 10)`.
 - [ ] SQLite store once data passes ~10k matches
 - [ ] **Anti-strat**: team roster import from FACEIT, opening-util timings, default vs execute patterns, round-by-round util timeline, heatmap diff vs map average
 - [ ] Share links / export lineups to in-game `setpos`/`setang` commands
+
+## Supabase functions (Sign in with Steam, instant sync)
+
+`supabase/functions/steam-auth` handles Steam's OpenID sign-in. It verifies the login with Steam, then creates (or finds) a Supabase user for that SteamID64 and fills in the profile's SteamID. `supabase/functions/kick-sync` starts the ingest workflow as soon as a player queues matches.
+
+`.github/workflows/functions.yml` deploys both. It needs these:
+- Secret `SUPABASE_ACCESS_TOKEN`: a personal access token from supabase.com/dashboard/account/tokens.
+- Optional secret `NADELAB_DISPATCH_TOKEN`: a fine-grained GitHub token for this repo with **Actions: read and write**. Without it, `kick-sync` does nothing and the 30-minute schedule picks up queued matches.
+- `STEAM_API_KEY` (already used by the worker), which shows Steam names.
