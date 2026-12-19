@@ -2,7 +2,7 @@
 const $ = (s) => document.querySelector(s);
 const CFG = window.NADELAB_CONFIG || {};
 const SB = CFG.supabaseUrl && window.supabase ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey) : null;
-const HOME = new URL('./', location.href).href;
+const HOME = new URL('map.html', location.href).href;
 const HERE = location.href.split(/[?#]/)[0];
 let mode = 'signin'; // signin | signup | reset (set a new password after the email link)
 
@@ -59,6 +59,7 @@ if (!SB) {
 } else {
   document.querySelectorAll('#auth-tabs button').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
   $('#auth-form').onsubmit = submit;
+  Drafts.bind($('#auth-form'), 'signin');
   $('#forgot').onclick = forgot;
   SB.auth.onAuthStateChange((event) => { if (event === 'PASSWORD_RECOVERY') setMode('reset'); });
   if (/type=recovery/.test(location.hash)) setMode('reset');

@@ -63,7 +63,8 @@ async function getJSON(u) {
 async function init() {
   [state.maps, state.metrics] = await Promise.all([getJSON('/api/maps'), getJSON('/api/metrics')]);
   const withData = state.maps.filter((m) => m.nades > 0);
-  state.map = (withData[0] || state.maps[0]).id;
+  const fromHash = location.hash.slice(1);
+  state.map = state.maps.some((m) => m.id === fromHash) ? fromHash : (withData[0] || state.maps[0]).id;
   $('#maps').innerHTML = state.maps.map((m) => `<button data-map="${m.id}">${m.name}<small>${m.matches || ''}</small></button>`).join('');
   $('#maps').onclick = (e) => { const b = e.target.closest('button'); if (b) selectMap(b.dataset.map); };
   $('#types').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; state.type = b.dataset.type; fillMetrics(); load(); };
@@ -89,6 +90,7 @@ function fillMetrics() {
 
 async function selectMap(id) {
   state.map = id;
+  history.replaceState(null, '', `#${id}`);
   document.querySelectorAll('#maps button').forEach((b) => b.classList.toggle('on', b.dataset.map === id));
   const multi = cfg().lower_below_z != null;
   $('#level-wrap').hidden = !multi;
@@ -278,9 +280,13 @@ async function renderAccount() {
     <p id="acct-msg" class="muted"></p>
     <ul class="subs">${(subs || []).map((x) => `<li><span>${esc(x.value.slice(0, 42))}</span><b class="st-${esc(x.status)}">${esc(x.status)}</b>${x.error ? `<small>${esc(x.error)}</small>` : ''}</li>`).join('')}</ul>
     <button id="sign-out" class="ghost">Sign out</button>`;
+  const scope = `account:${uid}`;
+  Drafts.bind(body, scope);
+  if (location.search.includes('account')) $('#account').hidden = false;
   $('#save-nick').onclick = async () => {
     const { error } = await SB.from('profiles').upsert({ user_id: uid, faceit_nickname: $('#faceit-nick').value.trim() || null, updated_at: new Date().toISOString() });
     $('#acct-msg').textContent = error ? error.message : 'Saved. New matches show up after the next sync (every few hours).';
+    if (!error) Drafts.clear(scope, ['faceit-nick']);
   };
   $('#save-valve').onclick = async () => {
     const steamid = $('#steamid').value.trim(), code = $('#lastcode').value.trim(), auth = $('#authcode').value.trim();
@@ -288,16 +294,17 @@ async function renderAccount() {
     if (code && !/^CSGO(-[A-Za-z0-9]{5}){5}$/.test(code)) { $('#acct-msg').textContent = 'That share code doesn\'t look right.'; return; }
     const { error } = await SB.from('profiles').upsert({ user_id: uid, steamid: steamid || null, steam_auth_code: auth || null, last_sharecode: code || null, updated_at: new Date().toISOString() });
     $('#acct-msg').textContent = error ? error.message : 'Saved. New Premier matches get pulled every few hours.';
+    if (!error) Drafts.clear(scope, ['steamid', 'authcode', 'lastcode']);
   };
   $('#submit-match').onclick = async () => {
     const v = $('#sub-val').value.trim();
     const kind = /^CSGO-/.test(v) ? 'sharecode' : 'faceit_match';
     const { error } = await SB.from('submissions').insert({ kind, value: v });
     $('#acct-msg').textContent = error ? (error.code === '23505' ? 'That match is already queued.' : error.message) : 'Queued.';
-    if (!error) renderAccount();
+    if (!error) { Drafts.clear(scope, ['sub-val']); renderAccount(); }
   };
   if ($('#mine')) $('#mine').onclick = () => { $('#player').value = prof.steamid; load(); $('#account').hidden = true; };
-  $('#sign-out').onclick = () => SB.auth.signOut();
+  $('#sign-out').onclick = () => { Drafts.clear(scope); SB.auth.signOut(); };
 }
 
 init().catch((e) => { $('#summary').textContent = e.message; });

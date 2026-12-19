@@ -87,7 +87,8 @@ const inject = (file, main, extra = []) => {
   const tags = [sbTag, '<script src="config.js"></script>', ...extra, `<script src="${main}"></script>`].filter(Boolean).join('\n  ');
   fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace(`<script src="${main}"></script>`, tags));
 };
-inject('index.html', 'app.js', ['<script src="lib.js"></script>']);
+inject('map.html', 'app.js', ['<script src="lib.js"></script>']);
+inject('index.html', 'landing.js');
 inject('signin.html', 'signin.js');
 fs.writeFileSync(path.join(DIST, '.nojekyll'), '');
 console.log(`Built dist/ (${sbUrl ? 'Supabase mode; ' : ''}${sample ? 'SAMPLE data' : 'real data'}): ${maps.filter((m) => m.nades).map((m) => `${m.id} ${m.nades}`).join(', ')}`);

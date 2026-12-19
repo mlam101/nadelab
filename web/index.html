@@ -3,55 +3,61 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>nadelab · utility map</title>
+  <title>nadelab · find the utility that actually works</title>
+  <meta name="description" content="Every grenade from your FACEIT and Premier matches on the radar, grouped into spots and lineups and ranked by how well they work." />
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
+<body class="landing">
   <header>
-    <h1>nade<span>lab</span></h1>
-    <nav id="maps"></nav>
-    <a id="account-btn" class="btn" href="signin.html" hidden>Sign in</a>
+    <h1><a href="./">nade<span>lab</span></a></h1>
+    <nav class="top-links">
+      <a href="map.html">Utility map</a>
+      <a id="auth-link" class="btn" href="signin.html">Sign in</a>
+    </nav>
   </header>
-  <div id="account" hidden>
-    <button id="account-close" aria-label="Close">×</button>
-    <h2>Account</h2>
-    <div id="account-body"></div>
-  </div>
-  <div id="banner" hidden>Showing synthetic sample data. Real matches appear once demos are imported.</div>
-  <main>
-    <aside id="controls">
-      <section class="tabs" id="types">
-        <button data-type="flash" class="on">Flashes</button>
-        <button data-type="he">HE</button>
-        <button data-type="molotov">Molotovs</button>
-        <button data-type="smoke">Smokes</button>
-      </section>
-      <label>Side
-        <select id="side"><option value="">Both</option><option value="T">T</option><option value="CT">CT</option></select>
-      </label>
-      <label id="level-wrap" hidden>Level
-        <select id="level"><option value="upper">Upper</option><option value="lower">Lower</option></select>
-      </label>
-      <label>Rank by <select id="metric"></select></label>
-      <label>Player <select id="player"><option value="">Everyone</option></select></label>
-      <label>Source
-        <select id="source"><option value="">All</option><option value="faceit">FACEIT</option><option value="valve">Valve MM</option><option value="local">Local demos</option></select>
-      </label>
-      <label>Min throws per spot <input id="min" type="number" min="2" value="3" /></label>
-      <div class="legend"><span>worse</span><i></i><span>better</span></div>
-      <p id="summary" class="muted"></p>
-      <ol id="ranking"></ol>
-    </aside>
-    <section id="stage">
-      <canvas id="map" width="1024" height="1024"></canvas>
-      <div id="tooltip" hidden></div>
-    </section>
-    <aside id="detail" hidden>
-      <button id="close" aria-label="Close">×</button>
-      <h2 id="detail-title"></h2>
-      <div id="detail-body"></div>
-    </aside>
-  </main>
-  <script src="app.js"></script>
+
+  <section class="hero">
+    <div class="hero-text">
+      <p class="eyebrow">CS2 utility tracker</p>
+      <h2>Find the flashes that actually blind.</h2>
+      <p class="lead">nadelab puts every grenade from your FACEIT and Premier matches on the radar. It groups them into spots and lineups, then ranks each one by how well it works: enemies blinded for flashes, damage for HEs and molotovs.</p>
+      <div class="cta">
+        <a class="btn" href="map.html">Open the utility map</a>
+        <a id="cta-account" class="btn ghost" href="signin.html">Create a free account</a>
+      </div>
+      <p id="stats" class="muted"></p>
+    </div>
+    <div class="hero-art">
+      <img src="radars/de_dust2.png" alt="Dust II radar" onerror="this.remove()" />
+      <i class="dot" style="left:62%;top:24%;background:hsl(120 70% 45%)"></i>
+      <i class="dot" style="left:47%;top:47%;background:hsl(60 70% 45%)"></i>
+      <i class="dot" style="left:28%;top:31%;background:hsl(95 70% 45%)"></i>
+      <i class="dot" style="left:70%;top:66%;background:hsl(15 70% 45%)"></i>
+    </div>
+  </section>
+
+  <section class="features">
+    <article><h3>Spots and lineups</h3><p>Throws are grouped by where they land, then by where they're thrown from. You see the lineups people actually use, not just a cloud of dots.</p></article>
+    <article><h3>Ranked by results</h3><p>Every spot goes from red to green by effectiveness. Spots with only a few throws are pulled toward the map average, so one lucky flash doesn't top the list.</p></article>
+    <article><h3>Your matches, automatically</h3><p>Link your FACEIT nickname, or your Steam match-history code for Premier. New games get pulled in every few hours.</p></article>
+  </section>
+
+  <section class="how">
+    <h3>Get set up in a minute</h3>
+    <ol>
+      <li><a href="signin.html">Create an account</a> with your email and a password.</li>
+      <li>Open <b>My account</b> on the map and add your FACEIT nickname.</li>
+      <li>For Premier, paste your codes from <a href="https://help.steampowered.com/en/wizard/HelpWithGameIssue/?appid=730&amp;issueid=128" target="_blank" rel="noopener">Steam's CS2 match history page</a>.</li>
+      <li>Or add a single match by pasting a FACEIT room link or a share code.</li>
+    </ol>
+  </section>
+
+  <section class="map-grid-wrap">
+    <h3>Maps</h3>
+    <div id="map-grid" class="map-grid"></div>
+  </section>
+
+  <footer class="muted">nadelab is open source on <a href="https://github.com/mlam101/nadelab">GitHub</a>. Radar images © Valve.</footer>
+  <script src="landing.js"></script>
 </body>
 </html>
