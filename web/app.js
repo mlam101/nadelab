@@ -417,6 +417,7 @@ async function renderAccount() {
       </div>
       ${prof?.valve_error ? `<small class="err">${esc(prof.valve_error)}</small>` : ''}
     </details>
+    <button id="valve-sync" ${prof?.steamid && prof?.steam_auth_code && (prof?.last_sharecode || prof?.valve_backfill_from) ? '' : 'disabled title="Set up Premier / competitive auto-pull first"'}>Sync from Valve</button>
     ${prof?.steamid ? `<button id="mine">Show only my throws</button>` : ''}
     <label>Add a match: FACEIT room link or a Premier share code
       <input id="sub-val" placeholder="https://www.faceit.com/.../room/1-... or CSGO-xxxxx-..." /></label>
@@ -460,6 +461,7 @@ async function renderAccount() {
     $('#acct-msg').textContent = error ? error.message : 'Queued. The next sync lists all your matches, then downloads them 30 at a time.';
     if (!error) { Drafts.clear(scope, ['backfill-code']); kickSync(); renderAccount(); }
   };
+  $('#valve-sync').onclick = () => valveSync(uid);
   renderProgress(uid);
   renderBotAdmin();
   $('#submit-match').onclick = async () => {
@@ -474,6 +476,29 @@ async function renderAccount() {
   $('#folder-files').onchange = () => uploadNew(uid, [...$('#folder-files').files]);
   if ($('#mine')) $('#mine').onclick = () => { $('#player').value = prof.steamid; load(); $('#account').hidden = true; };
   $('#sign-out').onclick = () => { Drafts.clear(scope); SB.auth.signOut(); };
+}
+
+// "Sync from Valve": checks Steam for new matches now and queues them for download
+async function valveSync(uid) {
+  const btn = $('#valve-sync'), msg = (t) => ($('#acct-msg').textContent = t);
+  btn.disabled = true; btn.textContent = 'Checking Steam…';
+  msg('Looking for new Valve matches…');
+  try {
+    const { data, error } = await SB.functions.invoke('valve-sync', { body: {} });
+    if (error) throw new Error(/not found|404/i.test(error.message) ? 'Sync from Valve isn\'t deployed yet.' : error.message);
+    if (data?.error && !data.found) throw new Error(data.error);
+    const n = data.queued;
+    let t = data.found ? `Found ${data.found} new match${data.found === 1 ? '' : 'es'}${n !== data.found ? ` (${n} new to the queue)` : ''}.` : 'No new matches since your last sync.';
+    if (data.found) t += data.started ? ' Downloading now; they show up in a few minutes.' : ' They download on the next scheduled sync.';
+    if (data.more) t += ' There are more; click again to keep going.';
+    if (data.error) t += ` Stopped early: ${data.error}`;
+    msg(t);
+    if (data.found) renderProgress(uid);
+  } catch (e) {
+    msg(e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Sync from Valve';
+  }
 }
 
 // ---------- demo uploads: gzip in the browser, upload in parts under the 50 MB free-tier file limit ----------

@@ -32,6 +32,7 @@ jobs:
           npx supabase functions deploy steam-auth --project-ref "$REF" --no-verify-jwt
           npx supabase functions deploy kick-sync --project-ref "$REF"
           npx supabase functions deploy steam-bot --project-ref "$REF"
+          npx supabase functions deploy valve-sync --project-ref "$REF"
           ARGS=("SITE_URL=$SITE" "GH_REPO=$REPO" "ADMINS=$ADMINS")
           [ -n "$STEAM_KEY" ] && ARGS+=("STEAM_API_KEY=$STEAM_KEY")
           [ -n "$DISPATCH_TOKEN" ] && ARGS+=("GH_DISPATCH_TOKEN=$DISPATCH_TOKEN")
