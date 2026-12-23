@@ -57,9 +57,9 @@ function centroid(pts, getXY) {
   return { x: sx / pts.length, y: sy / pts.length };
 }
 
-/** Landing-point eps per grenade type, in game units. */
-const LAND_EPS = { flash: 160, he: 130, smoke: 100, molotov: 120 };
-const THROW_EPS = 90;
+/** Landing-point eps per grenade type, in game units (the "100%" spot size). */
+const LAND_EPS = { flash: 100, he: 80, smoke: 60, molotov: 75 };
+const THROW_EPS = 60;
 
 /**
  * Two-level clustering: where nades land (the "spot"), then where they are
@@ -67,7 +67,9 @@ const THROW_EPS = 90;
  */
 function clusterNades(nades, type, opts = {}) {
   const minPts = opts.minPts ?? 3;
-  const eps = opts.eps ?? LAND_EPS[type] ?? 130;
+  // opts.size scales both radii: 1 = default, 0.5 = tighter spots, 2 = looser
+  const size = opts.size > 0 ? opts.size : 1;
+  const eps = opts.eps ?? (LAND_EPS[type] ?? 80) * size;
   const land = (n) => [n.land.x, n.land.y];
   const from = (n) => [n.throwFrom.x, n.throwFrom.y];
   const { labels } = dbscan(nades, eps, minPts, land);
@@ -77,7 +79,7 @@ function clusterNades(nades, type, opts = {}) {
 
   const clusters = [];
   for (const [id, members] of spots) {
-    const sub = dbscan(members, opts.throwEps ?? THROW_EPS, Math.max(2, Math.floor(minPts / 2)), from);
+    const sub = dbscan(members, opts.throwEps ?? THROW_EPS * size, Math.max(2, Math.floor(minPts / 2)), from);
     const lineups = new Map();
     sub.labels.forEach((l, i) => {
       const k = l >= 0 ? l : 'misc';

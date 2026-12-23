@@ -134,3 +134,7 @@ body.account-page { height:auto; min-height:100vh; overflow:auto; }
 .account-page #account { position:static; width:auto; max-width:620px; margin:0 auto; box-shadow:none; padding:20px; gap:10px; }
 .account-page #account h2 { font-size:20px; }
 .account-page #account-btn { text-decoration:none; }
+
+label.range { position:relative; }
+label.range #size-val { position:absolute; right:0; top:0; color:var(--muted); font-variant-numeric:tabular-nums; }
+label.range input[type=range] { width:100%; accent-color:var(--accent); }

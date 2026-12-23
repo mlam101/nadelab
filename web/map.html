@@ -50,6 +50,8 @@
         <select id="source"><option value="">All</option><option value="faceit">FACEIT</option><option value="valve">Valve MM</option><option value="local">Local demos</option></select>
       </label>
       <label>Min throws per spot <input id="min" type="number" min="2" value="3" /></label>
+      <label class="range">Spot size <span id="size-val">100%</span>
+        <input id="size" type="range" min="25" max="250" step="5" value="100" title="How close throws must land to count as one spot. Smaller = tighter, more spots." /></label>
       <div class="legend" id="legend-spots"><span>worse</span><i></i><span>better</span></div>
       <div class="legend sides" id="legend-sides" hidden><span><b class="ct"></b>CT</span><span><b class="t"></b>T</span></div>
       <p id="summary" class="muted"></p>

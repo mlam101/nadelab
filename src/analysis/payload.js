@@ -36,7 +36,7 @@ function clustersPayload(mapNades, q) {
   const type = q.get('type') || 'flash';
   const nades = filterNades(mapNades, { type, side: q.get('side'), player: q.get('player'), source: q.get('source'),
     from: q.get('from') || '', to: q.get('to') || '', level: q.get('level'), split: q.get('split') === null || q.get('split') === '' ? null : Number(q.get('split')) });
-  const clusters = clusterNades(nades, type, { minPts: Number(q.get('min') || 3) });
+  const clusters = clusterNades(nades, type, { minPts: Number(q.get('min') || 3), size: Math.min(3, Math.max(0.2, Number(q.get('size') || 100) / 100)) });
   const ranked = rankClusters(clusters, nades, type, q.get('metric'));
   return {
     map: q.get('map'), type, total: nades.length, flash: flashSummary(nades),

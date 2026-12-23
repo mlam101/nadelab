@@ -76,6 +76,10 @@ async function init() {
   $('#player').onchange = () => { state.playerTouched = true; load(); };
   $('#level').onchange = () => { loadRadar(); load(); };
   for (const id of ['date-from', 'date-to']) $(`#${id}`).onchange = load;
+  // spot size slider: label updates while dragging, clusters rebuild when released
+  const sizeLabel = () => ($('#size-val').textContent = `${$('#size').value}%`);
+  $('#size').oninput = sizeLabel;
+  $('#size').onchange = () => { sizeLabel(); load(); };
   $('.date-presets').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const iso = (d) => d.toISOString().slice(0, 10);
@@ -84,6 +88,7 @@ async function init() {
     load();
   };
   Drafts.bind($('#controls'), 'filters');
+  sizeLabel();
   $('#close').onclick = () => (view() === 'all' ? selectNade(null) : select(null));
   canvas.onclick = onClick;
   canvas.onmousemove = onHover;
@@ -146,7 +151,7 @@ function loadRadar() {
 
 async function load() {
   const m = cfg(), split = m && m.lower_below_z != null ? m.lower_below_z : '';
-  const q = new URLSearchParams({ view: view(), map: state.map, type: state.type, side: $('#side').value, level: split === '' ? '' : $('#level').value, split, metric: $('#metric').value, player: $('#player').value, source: $('#source').value, from: $('#date-from').value, to: $('#date-to').value, min: $('#min').value });
+  const q = new URLSearchParams({ view: view(), map: state.map, type: state.type, side: $('#side').value, level: split === '' ? '' : $('#level').value, split, metric: $('#metric').value, player: $('#player').value, source: $('#source').value, from: $('#date-from').value, to: $('#date-to').value, min: $('#min').value, size: $('#size').value });
   state.data = await getJSON(`/api/clusters?${q}`);
   state.selected = null; state.lineup = null; state.nade = null;
   $('#legend-spots').hidden = view() === 'all' || state.data.rated === false;
