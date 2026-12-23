@@ -127,3 +127,10 @@ footer { max-width:1100px; margin:0 auto; padding:24px; font-size:13px; }
 
 .upload { display:flex; flex-direction:column; gap:6px; margin:10px 0; padding:10px; border:1px dashed var(--line); border-radius:8px; }
 .upload code { word-break:break-all; font-size:11px; }
+
+/* account.html: the account panel as its own page */
+body.account-page { height:auto; min-height:100vh; overflow:auto; }
+.account-page main { display:block; height:auto; padding:24px 16px 48px; }
+.account-page #account { position:static; width:auto; max-width:620px; margin:0 auto; box-shadow:none; padding:20px; gap:10px; }
+.account-page #account h2 { font-size:20px; }
+.account-page #account-btn { text-decoration:none; }

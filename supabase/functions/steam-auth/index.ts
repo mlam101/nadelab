@@ -59,7 +59,7 @@ Deno.serve(async (req) => {
   const created = await admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: { provider: 'steam', steamid, name } });
   if (created.error && !/already|exists|registered/i.test(created.error.message)) return back(created.error.message);
 
-  const link = await admin.auth.admin.generateLink({ type: 'magiclink', email, options: { redirectTo: `${SITE}map.html?account` } });
+  const link = await admin.auth.admin.generateLink({ type: 'magiclink', email, options: { redirectTo: `${SITE}account.html` } });
   if (link.error || !link.data?.properties?.action_link) return back(link.error?.message ?? 'Could not start a session.');
 
   // Remember the SteamID on the profile (keeps everything else the player saved)

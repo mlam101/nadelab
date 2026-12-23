@@ -90,5 +90,6 @@ const inject = (file, main, extra = []) => {
 inject('map.html', 'app.js', ['<script src="lib.js"></script>']);
 inject('index.html', 'landing.js');
 inject('signin.html', 'signin.js');
+inject('account.html', 'account.js');
 fs.writeFileSync(path.join(DIST, '.nojekyll'), '');
 console.log(`Built dist/ (${sbUrl ? 'Supabase mode; ' : ''}${sample ? 'SAMPLE data' : 'real data'}): ${maps.filter((m) => m.nades).map((m) => `${m.id} ${m.nades}`).join(', ')}`);

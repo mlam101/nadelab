@@ -19,8 +19,8 @@ async function maps() {
   if (SB) {
     const { data: { session } } = await SB.auth.getSession();
     if (session) {
-      $('#auth-link').textContent = 'My account'; $('#auth-link').href = 'map.html?account';
-      $('#cta-account').textContent = 'Link your matches'; $('#cta-account').href = 'map.html?account';
+      $('#auth-link').textContent = 'My account'; $('#auth-link').href = 'account.html';
+      $('#cta-account').textContent = 'Link your matches'; $('#cta-account').href = 'account.html';
     }
   } else {
     $('#auth-link').hidden = true; $('#cta-account').hidden = true;
