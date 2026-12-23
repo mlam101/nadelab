@@ -9,6 +9,7 @@ const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { sta
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const MAX = 60; // codes per click; the rest are picked up by the next click or the scheduled sync
 
+let lastStatus = 0;
 async function nextCode(key: string, steamid: string, auth: string, known: string): Promise<string | null> {
   const u = `https://api.steampowered.com/ICSGOPlayers_730/GetNextMatchSharingCode/v1?key=${key}&steamid=${steamid}&steamidkey=${encodeURIComponent(auth)}&knowncode=${encodeURIComponent(known)}`;
   let res: Response | null = null;
@@ -18,6 +19,7 @@ async function nextCode(key: string, steamid: string, auth: string, known: strin
     if (res.status !== 429 && res.status < 500) break;
   }
   if (!res) throw new Error('Steam did not answer');
+  lastStatus = res.status;
   if (res.status === 202) return null;
   if (res.status === 429) throw new Error('Steam is rate-limiting match history right now. Try again in a few minutes.');
   if (res.status === 403) throw new Error('Steam rejected the site\'s Web API key.');
@@ -75,5 +77,6 @@ Deno.serve(async (req) => {
     });
     started = r.status === 204;
   }
-  return json({ found: codes.length, queued, started, more: codes.length >= MAX, error });
+  // steam: 202 = Steam hasn't published the next match yet; 200 = no newer match in Steam's history
+  return json({ found: codes.length, queued, started, more: codes.length >= MAX, error, steam: lastStatus, from: start });
 });

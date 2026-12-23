@@ -116,6 +116,18 @@ async function renderAccount() {
   $('#sign-out').onclick = async () => { Drafts.clear(scope); await SB.auth.signOut(); location.href = './'; };
 }
 
+// When and where the newest Valve match we pulled for this player was, e.g. "Dust II match (Dec 22, 12:15 PM)"
+async function lastValveMatch(uid) {
+  const { data: subs } = await SB.from('submissions').select('match_id').eq('user_id', uid).eq('kind', 'sharecode').not('match_id', 'is', null).limit(200);
+  const ids = (subs || []).map((x) => x.match_id);
+  if (!ids.length) return null;
+  const { data } = await SB.from('matches').select('map,played_at').in('id', ids).order('played_at', { ascending: false }).limit(1);
+  const m = data?.[0];
+  if (!m?.played_at) return null;
+  const when = new Date(m.played_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return `${m.map.replace(/^de_/, '').replace(/^./, (c) => c.toUpperCase())} match (${when})`;
+}
+
 // "Sync from Valve": checks Steam for new matches now and queues them for download
 async function valveSync(uid) {
   const btn = $('#valve-sync'), msg = (t) => ($('#acct-msg').textContent = t);
@@ -126,7 +138,13 @@ async function valveSync(uid) {
     if (error) throw new Error(/not found|404/i.test(error.message) ? 'Sync from Valve isn\'t deployed yet.' : error.message);
     if (data?.error && !data.found) throw new Error(data.error);
     const n = data.queued;
-    let t = data.found ? `Found ${data.found} new match${data.found === 1 ? '' : 'es'}${n !== data.found ? ` (${n} new to the queue)` : ''}.` : 'No new matches since your last sync.';
+    let t;
+    if (data.found) t = `Found ${data.found} new match${data.found === 1 ? '' : 'es'}${n !== data.found ? ` (${n} new to the queue)` : ''}.`;
+    else {
+      const last = await lastValveMatch(uid);
+      t = `Steam lists no Premier or Competitive matches after ${last ? `your ${last}` : 'the last share code we have'}.`;
+      t += data.steam === 202 ? ' Steam says the next one isn\'t published yet; try again in a bit.' : ' Steam\'s match history only covers Premier, Competitive and Wingman (not FACEIT, Casual or Deathmatch). If you played one of those after that, paste its share code under Add match.';
+    }
     if (data.found) t += data.started ? ' Downloading now; they show up in a few minutes.' : ' They download on the next scheduled sync.';
     if (data.more) t += ' There are more; click again to keep going.';
     if (data.error) t += ` Stopped early: ${data.error}`;
